@@ -174,8 +174,13 @@ class PlayerActivity : AppCompatActivity() {
         tv.setBackgroundColor(Color.argb(alpha, 0, 0, 0))
         tv.setPadding(24 + prefs.subBgSize, prefs.subBgSize, 24 + prefs.subBgSize, prefs.subBgSize)
         val parentH = (tv.parent as? View)?.height ?: 0
-        val videoH = b.playerView.height
-        val bottom = ((parentH - videoH) / 2 + videoH * prefs.subBottom / 100)
+        val parentW = (tv.parent as? View)?.width ?: 0
+        val size = player?.videoSize
+        val renderedH = if (size != null && size.width > 0 && size.height > 0 && parentW > 0) {
+            val hFromW = (parentW.toFloat() * size.height / size.width).toInt()
+            if (hFromW <= parentH) hFromW else parentH
+        } else b.playerView.height
+        val bottom = ((parentH - renderedH) / 2 + renderedH * prefs.subBottom / 100)
         (tv.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let {
             it.bottomMargin = bottom.coerceAtLeast(0)
             tv.layoutParams = it

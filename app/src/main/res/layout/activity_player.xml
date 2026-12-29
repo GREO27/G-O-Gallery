@@ -11,7 +11,9 @@
     <LinearLayout android:id="@+id/bottomBar" android:orientation="vertical" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:padding="16dp" android:background="#80000000">
         <LinearLayout android:orientation="horizontal" android:gravity="center" android:layout_width="match_parent" android:layout_height="wrap_content">
             <TextView android:id="@+id/btnSpeed" android:text="1x" android:textColor="#FFFFFF" android:gravity="center" android:layout_width="56dp" android:layout_height="48dp"/>
+            <ImageButton android:id="@+id/btnPrev" android:layout_width="64dp" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless" android:padding="12dp" android:src="@drawable/ic_prev" android:contentDescription="btnPrev"/>
             <ImageButton android:id="@+id/btnPlay" android:layout_width="72dp" android:layout_height="56dp" android:background="?attr/selectableItemBackgroundBorderless" android:padding="12dp" android:src="@drawable/ic_pause" android:contentDescription="btnPlay"/>
+            <ImageButton android:id="@+id/btnNext" android:layout_width="64dp" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless" android:padding="12dp" android:src="@drawable/ic_next" android:contentDescription="btnNext"/>
             <ImageButton android:id="@+id/btnVolume" android:layout_width="56dp" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless" android:padding="12dp" android:src="@drawable/ic_volume" android:contentDescription="btnVolume"/>
         </LinearLayout>
         <LinearLayout android:orientation="horizontal" android:gravity="center_vertical" android:layout_width="match_parent" android:layout_height="wrap_content">
@@ -20,8 +22,6 @@
             <TextView android:id="@+id/duration" android:text="00:00" android:textColor="#FFFFFF" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
         </LinearLayout>
         <LinearLayout android:orientation="horizontal" android:gravity="center" android:layout_width="match_parent" android:layout_height="wrap_content">
-            <ImageButton android:id="@+id/btnPrev" android:layout_width="64dp" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless" android:padding="12dp" android:src="@drawable/ic_prev" android:contentDescription="btnPrev"/>
-            <ImageButton android:id="@+id/btnNext" android:layout_width="64dp" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless" android:padding="12dp" android:src="@drawable/ic_next" android:contentDescription="btnNext"/>
             <ImageButton android:id="@+id/btnRepeat" android:layout_width="64dp" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless" android:padding="12dp" android:src="@drawable/ic_repeat" android:contentDescription="btnRepeat"/>
             <ImageButton android:id="@+id/btnShuffle" android:layout_width="64dp" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless" android:padding="12dp" android:src="@drawable/ic_shuffle" android:contentDescription="btnShuffle"/>
         </LinearLayout>

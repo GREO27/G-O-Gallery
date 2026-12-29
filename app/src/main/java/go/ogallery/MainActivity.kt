@@ -38,7 +38,10 @@ class MainActivity : AppCompatActivity() {
         prefs = Prefs(this)
         b.grid.layoutManager = GridLayoutManager(this, prefs.columns)
         b.btnMenu.setOnClickListener { showMenu(it) }
-        b.btnAll.setOnClickListener { allMode = true; current = null; showVideos(folders.flatMap { it.videos }, "All videos") }
+        b.btnAll.setOnClickListener {
+            if (allMode) { allMode = false; showFolders() }
+            else { allMode = true; current = null; showVideos(folders.flatMap { it.videos }, "All videos") }
+        }
         b.search.addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(e: android.text.Editable?) { filter(e?.toString() ?: "") }
             override fun beforeTextChanged(a: CharSequence?, b1: Int, c: Int, d: Int) {}
@@ -150,7 +153,7 @@ class MainActivity : AppCompatActivity() {
                 "Sort by" -> {
                     val items = arrayOf("Date", "Name", "Size", "Duration")
                     androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Sort by")
-                        .setSingleChoiceItems(items, prefs.sort) { d, i -> prefs.sort = i; d.dismiss(); load() }.show()
+                        .setSingleChoiceItems(items, prefs.sort) { d, i -> prefs.sort = i; d.dismiss(); showFolders() }.show()
                 }
                 "Change view type" -> {
                 val opts = arrayOf("Grid", "List", "Columns")
