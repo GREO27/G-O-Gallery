@@ -83,7 +83,9 @@ class MainActivity : AppCompatActivity() {
             prefs.cache = videos.joinToString("\n") { it.folder + "|" + it.path }
             runOnUiThread {
                 folders = grouped
-                if (current == null && !allMode) showFolders()
+                if (prefs.homeAll && current == null && !allMode) {
+                    allMode = true; showVideos(grouped.flatMap { it.videos }, "All videos")
+                } else if (current == null && !allMode) showFolders()
             }
         }
     }
@@ -153,14 +155,13 @@ class MainActivity : AppCompatActivity() {
                 "Sort by" -> {
                     val items = arrayOf("Date", "Name", "Size", "Duration")
                     androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Sort by")
-                        .setSingleChoiceItems(items, prefs.sort) { d, i -> prefs.sort = i; d.dismiss(); showFolders() }.show()
+                        .setSingleChoiceItems(items, prefs.sort) { d, i -> prefs.sort = i; d.dismiss(); if (allMode) showVideos(folders.flatMap { it.videos }, "All videos") else if (current != null) showVideos(current!!.videos, current!!.name) else showFolders() }.show()
                 }
                 "Change view type" -> {
-                val opts = arrayOf("Grid", "List", "Columns")
+                val opts = arrayOf("List", "Columns")
                 androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Change view type").setItems(opts) { _, which ->
                     when (which) {
-                        0 -> { prefs.viewList = false; showFolders() }
-                        1 -> { prefs.viewList = true; showFolders() }
+                        0 -> { prefs.viewList = true; showFolders() }
                         else -> { val items = arrayOf("2 columns","3 columns","4 columns","5 columns","6 columns","7 columns","8 columns"); androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Columns").setSingleChoiceItems(items, prefs.columns - 2) { d, i -> prefs.columns = i + 2; prefs.viewList = false; showFolders(); d.dismiss() }.show() }
                     }
                 }.show()

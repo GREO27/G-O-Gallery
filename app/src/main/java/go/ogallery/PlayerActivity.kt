@@ -55,7 +55,7 @@ class PlayerActivity : AppCompatActivity() {
         }
         b.btnMenu.setOnClickListener { showMenu(it) }
         b.btnInfo.setOnClickListener { toast(currentPath()) }
-        b.btnHide.setOnClickListener { toggleBars() }
+        b.btnHide.setOnClickListener { showSubtitleSettings() }
         b.playerView.setOnClickListener { toggleBars() }
         b.seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -95,21 +95,32 @@ class PlayerActivity : AppCompatActivity() {
         if (next in paths.indices) { index = next; start() }
     }
 
+    private fun subtitleCandidates(path: String): List<File> {
+        val video = File(path)
+        val dir = video.parentFile ?: return emptyList()
+        val base = video.nameWithoutExtension.lowercase()
+        val exts = setOf("srt", "vtt", "ass", "ssa", "ttml")
+        val all = mutableListOf<File>()
+        dir.listFiles()?.filter { exts.contains(it.extension.lowercase()) }?.let { all.addAll(it) }
+        for (sub in listOf("Subtitles", "Subs")) {
+            File(dir, sub).listFiles()?.filter { exts.contains(it.extension.lowercase()) }?.let { all.addAll(it) }
+        }
+        fun score(f: File): Int {
+            val name = f.nameWithoutExtension.lowercase()
+            return when {
+                name == base -> 0
+                name.startsWith(base) -> 1
+                base.startsWith(name) -> 2
+                name.contains(base.take(12)) || base.contains(name.take(12)) -> 3
+                else -> 4
+            }
+        }
+        return all.sortedWith(compareBy({ score(it) }, { it.name.lowercase() }))
+    }
+
     private fun sidecar(path: String): File? {
         externalSub?.let { val f = File(it); if (f.exists()) return f }
-        val video = File(path)
-        val dir = video.parentFile ?: return null
-        val base = video.nameWithoutExtension
-        val exts = listOf("srt", "vtt", "ass", "ssa", "ttml")
-        for (e in exts) { val f = File(dir, "$base.$e"); if (f.exists()) return f }
-        dir.listFiles()?.firstOrNull { f ->
-            f.name.startsWith("$base.") && exts.contains(f.extension.lowercase())
-        }?.let { return it }
-        for (sub in listOf("Subtitles", "Subs")) {
-            val d = File(dir, sub)
-            if (d.isDirectory) for (e in exts) { val f = File(d, "$base.$e"); if (f.exists()) return f }
-        }
-        return null
+        return subtitleCandidates(path).firstOrNull()
     }
 
     private fun start() {
@@ -272,6 +283,16 @@ class PlayerActivity : AppCompatActivity() {
             text = "Bold"; isChecked = prefs.subBold
             setOnCheckedChangeListener { _, c -> prefs.subBold = c; applySubStyle() }
         })
+        val candidates = subtitleCandidates(currentPath())
+        if (candidates.isNotEmpty()) {
+            layout.addView(TextView(this).apply { text = "Subtitle in folder"; setPadding(0, 24, 0, 0) })
+            candidates.forEach { cand ->
+                layout.addView(Button(this).apply {
+                    text = cand.name
+                    setOnClickListener { externalSub = cand.absolutePath; toast(cand.name); start() }
+                })
+            }
+        }
         layout.addView(Button(this).apply {
             text = "Choose external subtitle"
             setOnClickListener { pickFile(4101) }
