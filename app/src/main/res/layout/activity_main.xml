@@ -1,0 +1,14 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:orientation="vertical" android:layout_width="match_parent" android:layout_height="match_parent" android:padding="12dp">
+    <com.google.android.material.card.MaterialCardView android:layout_width="match_parent" android:layout_height="56dp" app:cardCornerRadius="28dp" xmlns:app="http://schemas.android.com/apk/res-auto">
+        <LinearLayout android:orientation="horizontal" android:gravity="center_vertical" android:layout_width="match_parent" android:layout_height="match_parent" android:paddingStart="16dp" android:paddingEnd="8dp">
+            <TextView android:text="⌕" android:textSize="22sp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+            <EditText android:id="@+id/search" android:hint="Search folders" android:background="@null" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:paddingStart="12dp" android:singleLine="true"/>
+            <TextView android:id="@+id/btnShorts" android:text="▶" android:textSize="20sp" android:gravity="center" android:layout_width="48dp" android:layout_height="48dp"/>
+            <TextView android:id="@+id/btnAll" android:text="▦" android:textSize="20sp" android:gravity="center" android:layout_width="48dp" android:layout_height="48dp"/>
+            <TextView android:id="@+id/btnMenu" android:text="⋮" android:textSize="22sp" android:gravity="center" android:layout_width="48dp" android:layout_height="48dp"/>
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+    <TextView android:id="@+id/title" android:textSize="18sp" android:textStyle="bold" android:padding="8dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone"/>
+    <androidx.recyclerview.widget.RecyclerView android:id="@+id/grid" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:paddingTop="8dp"/>
+    <TextView android:id="@+id/empty" android:text="No videos" android:gravity="center" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone"/>
+</LinearLayout>

@@ -1,0 +1,219 @@
+package go.ogallery
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.MediaStore
+import android.view.*
+import android.widget.*
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import go.ogallery.databinding.ActivityMainBinding
+import go.ogallery.databinding.ItemFolderBinding
+import java.io.File
+import java.util.concurrent.Executors
+
+data class Video(val path: String, val name: String, val folder: String, val duration: Long, val date: Long, val size: Long)
+data class Folder(val name: String, val path: String, val videos: List<Video>)
+
+class MainActivity : AppCompatActivity() {
+    private lateinit var b: ActivityMainBinding
+    private lateinit var prefs: Prefs
+    private var folders: List<Folder> = emptyList()
+    private var current: Folder? = null
+    private var allMode = false
+    private val pool = Executors.newFixedThreadPool(3)
+
+    override fun onCreate(s: Bundle?) {
+        super.onCreate(s)
+        b = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(b.root)
+        prefs = Prefs(this)
+        b.grid.layoutManager = GridLayoutManager(this, prefs.columns)
+        b.btnMenu.setOnClickListener { showMenu(it) }
+        b.btnAll.setOnClickListener { allMode = true; current = null; showVideos(folders.flatMap { it.videos }, "All videos") }
+        b.search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(e: android.text.Editable?) { filter(e?.toString() ?: "") }
+            override fun beforeTextChanged(a: CharSequence?, b1: Int, c: Int, d: Int) {}
+            override fun onTextChanged(a: CharSequence?, b1: Int, c: Int, d: Int) {}
+        })
+        val perm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
+        if (checkSelfPermission(perm) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, arrayOf(perm), 1)
+        } else load()
+    }
+
+    override fun onRequestPermissionsResult(r: Int, p: Array<out String>, g: IntArray) {
+        super.onRequestPermissionsResult(r, p, g)
+        if (g.firstOrNull() == PackageManager.PERMISSION_GRANTED) load()
+    }
+
+    override fun onBackPressed() {
+        if (current != null || allMode) { current = null; allMode = false; showFolders() } else super.onBackPressed()
+    }
+
+    private fun load() {
+        // cache first for instant open
+        val cached = prefs.cache
+        if (cached.isNotEmpty()) {
+            folders = cached.lines().filter { it.contains("|") }.groupBy { it.substringBeforeLast("|") }
+                .map { (folder, lines) ->
+                    Folder(File(folder).name, folder, lines.map {
+                        val parts = it.split("|")
+                        Video(parts[1], File(parts[1]).name, folder, 0, 0, 0)
+                    })
+                }
+            showFolders()
+        }
+        pool.execute {
+            val videos = queryVideos()
+            val grouped = videos.groupBy { it.folder }.map { (path, v) -> Folder(File(path).name, path, sortVideos(v)) }
+                .sortedBy { it.name.lowercase() }
+            prefs.cache = videos.joinToString("\n") { it.folder + "|" + it.path }
+            runOnUiThread {
+                folders = grouped
+                if (current == null && !allMode) showFolders()
+            }
+        }
+    }
+
+    private fun queryVideos(): List<Video> {
+        val list = mutableListOf<Video>()
+        val cols = arrayOf(MediaStore.Video.Media.DATA, MediaStore.Video.Media.DISPLAY_NAME,
+            MediaStore.Video.Media.DURATION, MediaStore.Video.Media.DATE_MODIFIED, MediaStore.Video.Media.SIZE)
+        contentResolver.query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, cols, null, null,
+            MediaStore.Video.Media.DATE_MODIFIED + " DESC")?.use { c ->
+            while (c.moveToNext()) {
+                val path = c.getString(0) ?: continue
+                list.add(Video(path, c.getString(1) ?: File(path).name, File(path).parent ?: "",
+                    c.getLong(2), c.getLong(3), c.getLong(4)))
+            }
+        }
+        return list
+    }
+
+    private fun sortVideos(v: List<Video>) = when (prefs.sort) {
+        1 -> v.sortedBy { it.name.lowercase() }
+        2 -> v.sortedByDescending { it.size }
+        3 -> v.sortedByDescending { it.duration }
+        else -> v.sortedByDescending { it.date }
+    }
+
+    private fun filter(q: String) {
+        if (current != null || allMode) return
+        val f = if (q.isEmpty()) folders else folders.filter { it.name.contains(q, true) }
+        b.grid.adapter = FolderAdapter(f)
+    }
+
+    private fun showFolders() {
+        b.title.visibility = View.GONE
+        b.empty.visibility = if (folders.isEmpty()) View.VISIBLE else View.GONE
+        b.grid.adapter = FolderAdapter(folders)
+    }
+
+    private fun showVideos(videos: List<Video>, title: String) {
+        b.title.text = title
+        b.title.visibility = View.VISIBLE
+        b.grid.adapter = VideoAdapter(sortVideos(videos))
+    }
+
+    private fun play(videos: List<Video>, index: Int) {
+        startActivity(Intent(this, PlayerActivity::class.java).apply {
+            putStringArrayListExtra("paths", ArrayList(videos.map { it.path }))
+            putExtra("index", index)
+        })
+    }
+
+    private fun showMenu(anchor: View) {
+        val menu = PopupMenu(this, anchor)
+        menu.menu.add("Sort by"); menu.menu.add("Change view type"); menu.menu.add("Settings"); menu.menu.add("About")
+        menu.setOnMenuItemClickListener {
+            when (it.title) {
+                "Sort by" -> {
+                    val items = arrayOf("Date", "Name", "Size", "Duration")
+                    androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Sort by")
+                        .setSingleChoiceItems(items, prefs.sort) { d, i -> prefs.sort = i; d.dismiss(); load() }.show()
+                }
+                "Change view type" -> {
+                    val items = arrayOf("2 columns", "3 columns", "4 columns", "5 columns", "6 columns", "7 columns", "8 columns")
+                    androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Change view type")
+                        .setSingleChoiceItems(items, prefs.columns - 2) { d, i ->
+                            prefs.columns = i + 2
+                            b.grid.layoutManager = GridLayoutManager(this, prefs.columns)
+                            d.dismiss()
+                        }.show()
+                }
+                "Settings" -> startActivity(Intent(this, SettingsActivity::class.java))
+                "About" -> showAbout()
+            }
+            true
+        }
+        menu.show()
+    }
+
+    private fun showAbout() {
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 32, 48, 16) }
+        layout.addView(TextView(this).apply { text = "Version 1.0.0"; textSize = 16f })
+        layout.addView(Switch(this).apply {
+            text = "Crash log"; isChecked = prefs.crashLog
+            setOnCheckedChangeListener { _, c -> prefs.crashLog = c }
+        })
+        val f = File(getExternalFilesDir(null), "crash/crash.txt")
+        layout.addView(TextView(this).apply {
+            text = if (f.exists()) f.readText().takeLast(4000) else "No crash recorded."; textSize = 12f
+        })
+        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("About")
+            .setView(ScrollView(this).apply { addView(layout) })
+            .setPositiveButton(android.R.string.ok, null).show()
+    }
+
+    private fun thumb(path: String, iv: ImageView) {
+        iv.tag = path
+        pool.execute {
+            val bmp: Bitmap? = try {
+                val r = MediaMetadataRetriever()
+                r.setDataSource(path)
+                val frame = r.getFrameAtTime(1000000)
+                r.release()
+                frame?.let { Bitmap.createScaledBitmap(it, 320, 180, true) }
+            } catch (_: Exception) { null }
+            runOnUiThread { if (iv.tag == path && bmp != null) iv.setImageBitmap(bmp) }
+        }
+    }
+
+    inner class FolderAdapter(val items: List<Folder>) : RecyclerView.Adapter<FolderAdapter.H>() {
+        inner class H(val bind: ItemFolderBinding) : RecyclerView.ViewHolder(bind.root)
+        override fun onCreateViewHolder(p: ViewGroup, t: Int) = H(ItemFolderBinding.inflate(layoutInflater, p, false))
+        override fun getItemCount() = items.size
+        override fun onBindViewHolder(h: H, i: Int) {
+            val f = items[i]
+            h.bind.name.text = f.name
+            h.bind.count.text = f.videos.size.toString()
+            h.bind.thumb.setImageBitmap(null)
+            f.videos.firstOrNull()?.let { thumb(it.path, h.bind.thumb) }
+            h.bind.root.setOnClickListener { current = f; showVideos(f.videos, f.name) }
+        }
+    }
+
+    inner class VideoAdapter(val items: List<Video>) : RecyclerView.Adapter<VideoAdapter.H>() {
+        inner class H(val bind: ItemFolderBinding) : RecyclerView.ViewHolder(bind.root)
+        override fun onCreateViewHolder(p: ViewGroup, t: Int) = H(ItemFolderBinding.inflate(layoutInflater, p, false))
+        override fun getItemCount() = items.size
+        override fun onBindViewHolder(h: H, i: Int) {
+            val v = items[i]
+            h.bind.name.text = v.name
+            val sec = v.duration / 1000
+            h.bind.count.text = if (sec > 0) "%d:%02d".format(sec / 60, sec % 60) else ""
+            h.bind.thumb.setImageBitmap(null)
+            thumb(v.path, h.bind.thumb)
+            h.bind.root.setOnClickListener { play(items, i) }
+        }
+    }
+}

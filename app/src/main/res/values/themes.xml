@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.GO" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#0B57D0</item>
+        <item name="android:windowBackground">?attr/colorSurface</item>
+    </style>
+</resources>
