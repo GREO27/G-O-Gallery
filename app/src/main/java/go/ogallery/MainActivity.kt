@@ -55,8 +55,10 @@ class MainActivity : AppCompatActivity() {
         if (g.firstOrNull() == PackageManager.PERMISSION_GRANTED) load()
     }
 
+    @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (current != null || allMode) { current = null; allMode = false; showFolders() } else super.onBackPressed()
+        if (current != null || allMode) { current = null; allMode = false; showFolders() }
+        else super.onBackPressed()
     }
 
     private fun load() {
@@ -113,12 +115,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showFolders() {
+        b.grid.layoutManager = if (prefs.viewList) androidx.recyclerview.widget.LinearLayoutManager(this)
+            else GridLayoutManager(this, prefs.columns)
         b.title.visibility = View.GONE
         b.empty.visibility = if (folders.isEmpty()) View.VISIBLE else View.GONE
         b.grid.adapter = FolderAdapter(folders)
     }
 
     private fun showVideos(videos: List<Video>, title: String) {
+        b.grid.layoutManager = GridLayoutManager(this, prefs.columns)
         b.title.text = title
         b.title.visibility = View.VISIBLE
         b.grid.adapter = VideoAdapter(sortVideos(videos))
@@ -142,6 +147,16 @@ class MainActivity : AppCompatActivity() {
                         .setSingleChoiceItems(items, prefs.sort) { d, i -> prefs.sort = i; d.dismiss(); load() }.show()
                 }
                 "Change view type" -> {
+                val opts = arrayOf("Grid", "List", "Columns")
+                androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Change view type").setItems(opts) { _, which ->
+                    when (which) {
+                        0 -> { prefs.viewList = false; showFolders() }
+                        1 -> { prefs.viewList = true; showFolders() }
+                        else -> { val items = arrayOf("2 columns","3 columns","4 columns","5 columns","6 columns","7 columns","8 columns"); androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Columns").setSingleChoiceItems(items, prefs.columns - 2) { d, i -> prefs.columns = i + 2; prefs.viewList = false; showFolders(); d.dismiss() }.show() }
+                    }
+                }.show()
+            }
+            "Columns" -> {
                     val items = arrayOf("2 columns", "3 columns", "4 columns", "5 columns", "6 columns", "7 columns", "8 columns")
                     androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Change view type")
                         .setSingleChoiceItems(items, prefs.columns - 2) { d, i ->
@@ -196,12 +211,20 @@ class MainActivity : AppCompatActivity() {
 
     inner class FolderAdapter(val items: List<Folder>) : RecyclerView.Adapter<FolderAdapter.H>() {
         inner class H(val bind: ItemFolderBinding) : RecyclerView.ViewHolder(bind.root)
-        override fun onCreateViewHolder(p: ViewGroup, t: Int) = H(ItemFolderBinding.inflate(layoutInflater, p, false))
+        override fun onCreateViewHolder(p: ViewGroup, t: Int): H {
+            val layout = if (prefs.viewList) R.layout.item_folder_list else R.layout.item_folder
+            return H(ItemFolderBinding.bind(layoutInflater.inflate(layout, p, false)))
+        }
         override fun getItemCount() = items.size
         override fun onBindViewHolder(h: H, i: Int) {
             val f = items[i]
-            h.bind.name.text = f.name
-            h.bind.count.text = f.videos.size.toString()
+            if (prefs.viewList) {
+                h.bind.name.text = "${f.name} (${f.videos.size})"
+                h.bind.count.text = f.path.substringBeforeLast('/') + "/"
+            } else {
+                h.bind.name.text = f.name
+                h.bind.count.text = f.videos.size.toString()
+            }
             h.bind.thumb.setImageBitmap(null)
             f.videos.firstOrNull()?.let { thumb(it, h.bind.thumb) }
             h.bind.root.setOnClickListener { current = f; showVideos(f.videos, f.name) }
