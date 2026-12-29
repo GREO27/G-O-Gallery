@@ -311,11 +311,14 @@ class PlayerActivity : AppCompatActivity() {
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         try {
-            val name = uri.lastPathSegment?.substringAfterLast('/') ?: "picked"
+            var name = "picked.srt"
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) name = c.getString(0) ?: name
+            }
             val dir = File(cacheDir, "subtitle"); dir.mkdirs()
             val out = File(dir, name)
             contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } }
-            if (requestCode == 4101) { externalSub = out.absolutePath; start() }
+            if (requestCode == 4101) { externalSub = out.absolutePath; toast("Subtitle: $name"); start() }
             else if (requestCode == 4102) { fontPath = out.absolutePath; applySubStyle() }
         } catch (e: Exception) { toast("Failed: ${e.message}") }
     }
