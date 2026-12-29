@@ -54,7 +54,16 @@ class PlayerActivity : AppCompatActivity() {
             b.btnVolume.alpha = if (p.volume > 0f) 1f else 0.4f
         }
         b.btnMenu.setOnClickListener { showMenu(it) }
-        b.btnInfo.setOnClickListener { toast(currentPath()) }
+        b.btnInfo.setOnClickListener {
+            repeatMode = (repeatMode + 1) % 4
+            when (repeatMode) {
+                0 -> { player?.shuffleModeEnabled = false; toast("Repeat off") }
+                1 -> toast("Repeat one")
+                2 -> toast("Repeat all")
+                else -> { player?.shuffleModeEnabled = true; toast("Shuffle") }
+            }
+            applyRepeat()
+        }
         b.btnHide.setOnClickListener { showSubtitleSettings() }
         b.playerView.setOnClickListener { toggleBars() }
         b.seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -102,6 +111,17 @@ class PlayerActivity : AppCompatActivity() {
         val exts = setOf("srt", "vtt", "ass", "ssa", "ttml")
         val all = mutableListOf<File>()
         dir.listFiles()?.filter { exts.contains(it.extension.lowercase()) }?.let { all.addAll(it) }
+        try {
+            val uri = android.provider.MediaStore.Files.getContentUri("external")
+            contentResolver.query(uri, arrayOf(android.provider.MediaStore.Files.FileColumns.DATA),
+                android.provider.MediaStore.Files.FileColumns.DATA + " LIKE ?",
+                arrayOf(dir.absolutePath + "/%"), null)?.use { c ->
+                while (c.moveToNext()) {
+                    val f = File(c.getString(0) ?: continue)
+                    if (exts.contains(f.extension.lowercase()) && all.none { it.absolutePath == f.absolutePath }) all.add(f)
+                }
+            }
+        } catch (_: Exception) {}
         for (sub in listOf("Subtitles", "Subs")) {
             File(dir, sub).listFiles()?.filter { exts.contains(it.extension.lowercase()) }?.let { all.addAll(it) }
         }
@@ -128,7 +148,18 @@ class PlayerActivity : AppCompatActivity() {
         if (path.isEmpty()) return
         b.title.text = File(path).name
         player?.release()
-        val exo = ExoPlayer.Builder(this).build()
+        val dataSources = androidx.media3.datasource.DefaultDataSource.Factory(this)
+        val sources = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
+            this, io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegSubtitleExtractorsFactory()
+        ).setDataSourceFactory(dataSources)
+            .let { io.github.anilbeesetti.nextlib.media3ext.ffdecoder.withFfmpegSubtitles(it, dataSources) }
+        val exo = ExoPlayer.Builder(this)
+            .setRenderersFactory(
+                io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory(this)
+                    .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+            )
+            .setMediaSourceFactory(sources)
+            .build()
         player = exo
         b.playerView.player = exo
         b.playerView.subtitleView?.visibility = View.GONE
