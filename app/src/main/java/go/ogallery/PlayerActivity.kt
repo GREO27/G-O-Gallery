@@ -71,7 +71,7 @@ class PlayerActivity : AppCompatActivity() {
             applyRepeat()
         }
         b.btnHide.setOnClickListener { showSubtitleMenu() }
-        b.btnHide.setOnLongClickListener { showSubtitleSettings(); true }
+        b.btnHide.setOnLongClickListener { showSubtitleMenu(); true }
         b.playerView.setOnClickListener { toggleBars() }
         b.seek.setLabelFormatter { value -> fmt(value.toLong()) }
         b.seek.addOnChangeListener { _, value, fromUser ->
@@ -223,7 +223,7 @@ class PlayerActivity : AppCompatActivity() {
             "Change orientation", "Slideshow", "Subtitle", "Settings").forEach { menu.menu.add(it) }
         menu.setOnMenuItemClickListener {
             when (it.title) {
-                "Subtitle" -> showSubtitleSettings()
+                "Subtitle" -> showSubtitleMenu()
                 "Settings" -> startActivity(Intent(this, SettingsActivity::class.java))
                 "Change orientation" -> {
                     requestedOrientation = if (resources.configuration.orientation ==
@@ -252,98 +252,38 @@ class PlayerActivity : AppCompatActivity() {
             .setTitle("Subtitle")
             .setItems(items) { _, which ->
                 when (which) {
-                    0 -> showSubtitlePicker()
+                    0 -> showTrackPicker()
                     1 -> pickFile(4101)
-                    else -> showSubtitleSettings()
+                    else -> showTrackPicker()
                 }
             }.show()
     }
 
-    private fun showSubtitlePicker() {
-        val items = mutableListOf<String>()
-        val actions = mutableListOf<() -> Unit>()
-        player?.currentTracks?.groups?.forEach { group ->
-            if (group.type == androidx.media3.common.C.TRACK_TYPE_TEXT) {
-                for (i in 0 until group.length) {
-                    val lang = group.getTrackFormat(i).language ?: "und"
-                    items.add("Inbuild sub-$lang")
-                    actions.add { subEnabled = true; externalSub = null; start() }
+    private fun showTrackPicker() {
+        val exo = player ?: return
+        val groups = exo.currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
+        val labels = mutableListOf("Mati")
+        val actions = mutableListOf<() -> Unit>({
+            subEnabled = false
+            exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+        })
+        groups.forEach { group ->
+            for (i in 0 until group.length) {
+                val format = group.getTrackFormat(i)
+                labels.add((format.label ?: format.language ?: "Trek") + if (group.isTrackSelected(i)) "  (aktif)" else "")
+                actions.add {
+                    subEnabled = true
+                    exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                        .setOverrideForType(androidx.media3.common.TrackSelectionOverride(group.mediaTrackGroup, i))
+                        .build()
                 }
             }
         }
-        externalSub?.let { items.add(java.io.File(it).name); actions.add { subEnabled = true; start() } }
-        items.add("Choose external subtitle")
-        actions.add { pickFile(4101) }
-        items.add("Off")
-        actions.add { subEnabled = false; b.playerView.subtitleView?.setCues(emptyList()) }
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle("Subtitle")
-            .setItems(items.toTypedArray()) { _, i -> actions[i]() }
-            .show()
-    }
-
-    private fun showSubtitleSettings() {
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(48, 32, 48, 16)
-        }
-        fun slider(label: String, min: Int, max: Int, value: Int, onChange: (Int) -> Unit) {
-            val tv = TextView(this).apply { text = "$label: $value" }
-            layout.addView(tv)
-            layout.addView(SeekBar(this).apply {
-                this.max = max - min; progress = value - min
-                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(sb: SeekBar?, p: Int, u: Boolean) {
-                        val v = p + min; tv.text = "$label: $v"; onChange(v); applySubStyle()
-                        
-                    }
-                    override fun onStartTrackingTouch(sb: SeekBar?) {}
-                    override fun onStopTrackingTouch(sb: SeekBar?) {}
-                })
-            })
-        }
-        slider("Size (sp)", 10, 40, prefs.subSize) { prefs.subSize = it }
-        slider("Bottom distance (%)", 0, 40, prefs.subBottom) { prefs.subBottom = it }
-        slider("Sync offset (ms)", -5000, 5000, prefs.subSync) { prefs.subSync = it }
-        slider("Background size", 0, 40, prefs.subBgSize) { prefs.subBgSize = it }
-        slider("Background opacity (%)", 0, 100, prefs.subBgOpacity) { prefs.subBgOpacity = it }
-        layout.addView(CheckBox(this).apply {
-            text = "Bold"; isChecked = prefs.subBold
-            setOnCheckedChangeListener { _, c -> prefs.subBold = c; applySubStyle() }
-        })
-        layout.addView(CheckBox(this).apply {
-            text = "Outline"; isChecked = prefs.subOutline
-            setOnCheckedChangeListener { _, c -> prefs.subOutline = c; applySubStyle() }
-        })
-        layout.addView(Button(this).apply {
-            text = "Choose external subtitle"; isAllCaps = false
-            setOnClickListener { pickFile(4101) }
-        })
-        layout.addView(Button(this).apply {
-            text = "Choose custom font"; isAllCaps = false
-            setOnClickListener { pickFile(4102) }
-        })
-        layout.addView(TextView(this).apply {
-            text = "Video: " + currentPath(); textSize = 12f; setPadding(0, 24, 0, 0)
-        })
-        val colors = arrayOf("White", "Yellow", "Cyan", "Green")
-        layout.addView(TextView(this).apply { text = "Color"; setPadding(0, 24, 0, 0) })
-        val spinner = Spinner(this)
-        spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, colors)
-        spinner.setSelection(prefs.subColor)
-        spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                prefs.subColor = pos; applySubStyle()
-            }
-            override fun onNothingSelected(p: AdapterView<*>?) {}
-        }
-        layout.addView(spinner)
-        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle("Subtitle")
-            .setView(ScrollView(this).apply { addView(layout) })
-            .setPositiveButton(android.R.string.ok, null)
-            .create()
-        dialog.show()
-        dialog.window?.setBackgroundDrawableResource(R.drawable.subtitle_dialog_bg)
+        externalSub?.let { labels.add(java.io.File(it).name); actions.add { subEnabled = true; start() } }
+        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Subtitle")
+            .setItems(labels.toTypedArray()) { _, i -> actions[i]() }.show()
     }
 
     private fun pickFile(code: Int) {
