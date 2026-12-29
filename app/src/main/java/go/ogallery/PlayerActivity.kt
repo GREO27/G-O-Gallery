@@ -73,6 +73,7 @@ class PlayerActivity : AppCompatActivity() {
         b.btnHide.setOnClickListener { showSubtitlePicker() }
         b.btnHide.setOnLongClickListener { showSubtitleSettings(); true }
         b.playerView.setOnClickListener { toggleBars() }
+        b.seek.setLabelFormatter { value -> fmt(value.toLong()) }
         b.seek.addOnChangeListener { _, value, fromUser ->
             if (fromUser) player?.seekTo(value.toLong())
         }

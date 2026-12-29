@@ -29,6 +29,7 @@ class MainActivity : AppCompatActivity() {
     private var folders: List<Folder> = emptyList()
     private var current: Folder? = null
     private var allMode = false
+    private var savedScroll: android.os.Parcelable? = null
     private val pool = Executors.newFixedThreadPool(3)
 
     override fun onCreate(s: Bundle?) {
@@ -126,11 +127,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showFolders() {
+        val restore = savedScroll; savedScroll = null
         b.grid.layoutManager = if (prefs.viewList) androidx.recyclerview.widget.LinearLayoutManager(this)
             else GridLayoutManager(this, prefs.columns)
         b.title.visibility = View.GONE
         b.empty.visibility = if (folders.isEmpty()) View.VISIBLE else View.GONE
         b.grid.adapter = FolderAdapter(sortFolders(folders))
+        if (restore != null) b.grid.post { b.grid.layoutManager?.onRestoreInstanceState(restore) }
     }
 
     private fun showVideos(videos: List<Video>, title: String) {
@@ -237,7 +240,7 @@ class MainActivity : AppCompatActivity() {
             }
             h.bind.thumb.setImageBitmap(null)
             f.videos.firstOrNull()?.let { thumb(it, h.bind.thumb) }
-            h.bind.root.setOnClickListener { current = f; showVideos(f.videos, f.name) }
+            h.bind.root.setOnClickListener { savedScroll = b.grid.layoutManager?.onSaveInstanceState(); current = f; showVideos(f.videos, f.name) }
         }
     }
 
