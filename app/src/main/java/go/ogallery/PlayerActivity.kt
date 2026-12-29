@@ -159,7 +159,11 @@ class PlayerActivity : AppCompatActivity() {
         val sources = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
             this, io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegSubtitleExtractorsFactory()
         ).setDataSourceFactory(dataSources)
+        val trackSelector = androidx.media3.exoplayer.trackselection.DefaultTrackSelector(this).apply {
+            setParameters(buildUponParameters().setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, !subEnabled))
+        }
         val exo = ExoPlayer.Builder(this)
+            .setTrackSelector(trackSelector)
             .setRenderersFactory(
                 io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory(this)
                     .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
