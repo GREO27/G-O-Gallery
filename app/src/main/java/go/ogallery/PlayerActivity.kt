@@ -194,7 +194,7 @@ class PlayerActivity : AppCompatActivity() {
         val sv = b.playerView.subtitleView ?: return
         sv.setApplyEmbeddedStyles(false)
         sv.setApplyEmbeddedFontSizes(false)
-        sv.setFractionalTextSize((prefs.subSize + prefs.subBgSize) / 300f)
+        sv.setFractionalTextSize(prefs.subSize / 300f)
         sv.setBottomPaddingFraction(prefs.subBottom / 100f)
         val color = when (prefs.subColor) {
             1 -> Color.YELLOW; 2 -> Color.CYAN; 3 -> Color.GREEN; else -> Color.WHITE
