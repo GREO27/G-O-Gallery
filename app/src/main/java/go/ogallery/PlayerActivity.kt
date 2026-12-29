@@ -97,54 +97,6 @@ class PlayerActivity : AppCompatActivity() {
         if (next in paths.indices) { index = next; start() }
     }
 
-    private fun subtitleCandidates(path: String): List<File> {
-        val video = File(path)
-        val dir = video.parentFile ?: return emptyList()
-        val base = video.nameWithoutExtension.lowercase()
-        val exts = setOf("srt", "vtt", "ass", "ssa", "ttml")
-        val all = mutableListOf<File>()
-        dir.listFiles()?.filter { exts.contains(it.extension.lowercase()) }?.let { all.addAll(it) }
-        try {
-            val uri = android.provider.MediaStore.Files.getContentUri("external")
-            contentResolver.query(uri, arrayOf(android.provider.MediaStore.Files.FileColumns._ID, android.provider.MediaStore.Files.FileColumns.DATA),
-                android.provider.MediaStore.Files.FileColumns.DATA + " LIKE ?",
-                arrayOf(dir.absolutePath + "/%"), null)?.use { c ->
-                while (c.moveToNext()) {
-                    val f = File(c.getString(1) ?: continue)
-                    if (exts.contains(f.extension.lowercase()) && all.none { it.name == f.name }) {
-                        val copied = File(cacheDir, f.name)
-                        try {
-                            val itemUri = android.content.ContentUris.withAppendedId(uri, c.getLong(0))
-                            contentResolver.openInputStream(itemUri)?.use { input ->
-                                copied.outputStream().use { input.copyTo(it) }
-                            }
-                            if (copied.exists() && copied.length() > 0) all.add(copied) else all.add(f)
-                        } catch (_: Exception) { all.add(f) }
-                    }
-                }
-            }
-        } catch (_: Exception) {}
-        for (sub in listOf("Subtitles", "Subs")) {
-            File(dir, sub).listFiles()?.filter { exts.contains(it.extension.lowercase()) }?.let { all.addAll(it) }
-        }
-        fun score(f: File): Int {
-            val name = f.nameWithoutExtension.lowercase()
-            return when {
-                name == base -> 0
-                name.startsWith(base) -> 1
-                base.startsWith(name) -> 2
-                name.contains(base.take(12)) || base.contains(name.take(12)) -> 3
-                else -> 4
-            }
-        }
-        return all.sortedWith(compareBy({ score(it) }, { it.name.lowercase() }))
-    }
-
-    private fun sidecar(path: String): File? {
-        externalSub?.let { val f = File(it); if (f.exists()) return f }
-        return subtitleCandidates(path).firstOrNull()
-    }
-
     private fun start() {
         val path = currentPath()
         if (path.isEmpty()) return
@@ -339,13 +291,7 @@ class PlayerActivity : AppCompatActivity() {
             text = "Bold"; isChecked = prefs.subBold
             setOnCheckedChangeListener { _, c -> prefs.subBold = c; applySubStyle() }
         })
-        if (candidates.isNotEmpty()) {
-            layout.addView(TextView(this).apply { text = "Subtitle in folder"; setPadding(0, 24, 0, 0) })
-            val used = externalSub?.let { java.io.File(it).name }
-                ?: SubtitleSupport.findSidecar(currentPath())?.name
-                ?: candidates.firstOrNull()?.name ?: "None"
-            layout.addView(TextView(this).apply { text = "Used: $used"; alpha = 0.7f; textSize = 13f; setPadding(0, 8, 0, 8) })
-            layout.addView(Button(this).apply {
+        layout.addView(Button(this).apply {
             text = "Choose external subtitle"; isAllCaps = false
             setOnClickListener { pickFile(4101) }
         })
