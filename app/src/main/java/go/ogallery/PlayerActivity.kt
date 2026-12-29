@@ -49,10 +49,10 @@ class PlayerActivity : AppCompatActivity() {
         b.btnInfo.setOnClickListener {
             repeatMode = (repeatMode + 1) % 4
             when (repeatMode) {
-                0 -> { player?.shuffleModeEnabled = false; toast("Repeat off") }
-                1 -> toast("Repeat one")
-                2 -> toast("Repeat all")
-                else -> { player?.shuffleModeEnabled = true; toast("Shuffle") }
+                0 -> { player?.shuffleModeEnabled = false; b.btnInfo.setImageResource(R.drawable.ic_repeat); b.btnInfo.alpha = 0.5f; toast("Repeat off") }
+                1 -> { b.btnInfo.setImageResource(R.drawable.ic_repeat_one); b.btnInfo.alpha = 1f; toast("Repeat one") }
+                2 -> { b.btnInfo.setImageResource(R.drawable.ic_repeat_all); b.btnInfo.alpha = 1f; toast("Repeat all") }
+                else -> { player?.shuffleModeEnabled = true; b.btnInfo.setImageResource(R.drawable.ic_shuffle); b.btnInfo.alpha = 1f; toast("Shuffle") }
             }
             applyRepeat()
         }
@@ -327,19 +327,28 @@ class PlayerActivity : AppCompatActivity() {
         val candidates = subtitleCandidates(currentPath())
         if (candidates.isNotEmpty()) {
             layout.addView(TextView(this).apply { text = "Subtitle in folder"; setPadding(0, 24, 0, 0) })
+            val used = externalSub?.let { java.io.File(it).name }
+                ?: SubtitleSupport.findSidecar(currentPath())?.name
+                ?: candidates.firstOrNull()?.name ?: "None"
+            layout.addView(TextView(this).apply { text = "Used: $used"; alpha = 0.7f; textSize = 13f; setPadding(0, 8, 0, 8) })
             candidates.forEach { cand ->
                 layout.addView(Button(this).apply {
-                    text = cand.name
+                    text = cand.name; isAllCaps = false; maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
                     setOnClickListener { externalSub = cand.absolutePath; toast(cand.name); start() }
                 })
             }
+            layout.addView(Button(this).apply {
+                text = "Clear external subtitle"; isAllCaps = false
+                setOnClickListener { externalSub = null; toast("External subtitle cleared"); start() }
+            })
         }
         layout.addView(Button(this).apply {
-            text = "Choose external subtitle"
+            text = "Choose external subtitle"; isAllCaps = false
             setOnClickListener { pickFile(4101) }
         })
         layout.addView(Button(this).apply {
-            text = "Choose custom font"
+            text = "Choose custom font"; isAllCaps = false
             setOnClickListener { pickFile(4102) }
         })
         layout.addView(TextView(this).apply {
