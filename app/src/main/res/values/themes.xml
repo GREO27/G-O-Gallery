@@ -2,5 +2,7 @@
     <style name="Theme.GO" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">#0B57D0</item>
         <item name="android:windowBackground">?attr/colorSurface</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 </resources>

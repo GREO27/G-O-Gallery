@@ -40,7 +40,7 @@ class PlayerActivity : AppCompatActivity() {
         b.btnNext.setOnClickListener { move(1) }
         b.btnRepeat.setOnClickListener {
             repeatMode = (repeatMode + 1) % 3
-            b.btnRepeat.text = listOf("➡", "🔂", "🔁")[repeatMode]
+            b.btnRepeat.text = listOf("➡", "↺1", "↺")[repeatMode]
             applyRepeat()
         }
         b.btnShuffle.setOnClickListener {
@@ -51,7 +51,7 @@ class PlayerActivity : AppCompatActivity() {
         b.btnVolume.setOnClickListener {
             val p = player ?: return@setOnClickListener
             p.volume = if (p.volume > 0f) 0f else 1f
-            b.btnVolume.text = if (p.volume > 0f) "🔊" else "🔇"
+            b.btnVolume.text = if (p.volume > 0f) "♪" else "—"
         }
         b.btnMenu.setOnClickListener { showMenu(it) }
         b.btnInfo.setOnClickListener { toast(currentPath()) }
@@ -79,7 +79,7 @@ class PlayerActivity : AppCompatActivity() {
     private fun toggle() {
         val p = player ?: return
         if (p.isPlaying) p.pause() else p.play()
-        b.btnPlay.text = if (p.isPlaying) "⏸" else "▶"
+        b.btnPlay.text = if (p.isPlaying) "❚❚" else "▶"
     }
 
     private fun applyRepeat() {
@@ -155,7 +155,7 @@ class PlayerActivity : AppCompatActivity() {
         applyRepeat()
         exo.prepare()
         exo.play()
-        b.btnPlay.text = "⏸"
+        b.btnPlay.text = "❚❚"
     }
 
     fun applySubStyle() {

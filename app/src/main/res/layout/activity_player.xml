@@ -11,8 +11,8 @@
     <LinearLayout android:id="@+id/bottomBar" android:orientation="vertical" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:padding="12dp">
         <LinearLayout android:orientation="horizontal" android:gravity="center" android:layout_width="match_parent" android:layout_height="wrap_content">
             <TextView android:id="@+id/btnSpeed" android:text="1x" android:textColor="#FFFFFF" android:gravity="center" android:layout_width="56dp" android:layout_height="48dp"/>
-            <TextView android:id="@+id/btnPlay" android:text="⏸" android:textColor="#FFFFFF" android:textSize="26sp" android:gravity="center" android:layout_width="64dp" android:layout_height="48dp"/>
-            <TextView android:id="@+id/btnVolume" android:text="🔊" android:textColor="#FFFFFF" android:gravity="center" android:layout_width="56dp" android:layout_height="48dp"/>
+            <TextView android:id="@+id/btnPlay" android:text="❚❚" android:textColor="#FFFFFF" android:textSize="26sp" android:gravity="center" android:layout_width="64dp" android:layout_height="48dp"/>
+            <TextView android:id="@+id/btnVolume" android:text="♪" android:textColor="#FFFFFF" android:gravity="center" android:layout_width="56dp" android:layout_height="48dp"/>
         </LinearLayout>
         <LinearLayout android:orientation="horizontal" android:gravity="center_vertical" android:layout_width="match_parent" android:layout_height="wrap_content">
             <TextView android:id="@+id/time" android:text="00:00" android:textColor="#FFFFFF" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
@@ -20,10 +20,10 @@
             <TextView android:id="@+id/duration" android:text="00:00" android:textColor="#FFFFFF" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
         </LinearLayout>
         <LinearLayout android:orientation="horizontal" android:gravity="center" android:layout_width="match_parent" android:layout_height="wrap_content">
-            <TextView android:id="@+id/btnPrev" android:text="⏮" android:textColor="#FFFFFF" android:textSize="22sp" android:gravity="center" android:layout_width="64dp" android:layout_height="48dp"/>
-            <TextView android:id="@+id/btnNext" android:text="⏭" android:textColor="#FFFFFF" android:textSize="22sp" android:gravity="center" android:layout_width="64dp" android:layout_height="48dp"/>
+            <TextView android:id="@+id/btnPrev" android:text="◀◀" android:textColor="#FFFFFF" android:textSize="22sp" android:gravity="center" android:layout_width="64dp" android:layout_height="48dp"/>
+            <TextView android:id="@+id/btnNext" android:text="▶▶" android:textColor="#FFFFFF" android:textSize="22sp" android:gravity="center" android:layout_width="64dp" android:layout_height="48dp"/>
             <TextView android:id="@+id/btnRepeat" android:text="➡" android:textColor="#FFFFFF" android:textSize="20sp" android:gravity="center" android:layout_width="64dp" android:layout_height="48dp"/>
-            <TextView android:id="@+id/btnShuffle" android:text="🔀" android:textColor="#FFFFFF" android:textSize="20sp" android:gravity="center" android:layout_width="64dp" android:layout_height="48dp"/>
+            <TextView android:id="@+id/btnShuffle" android:text="⇄" android:textColor="#FFFFFF" android:textSize="20sp" android:gravity="center" android:layout_width="64dp" android:layout_height="48dp"/>
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

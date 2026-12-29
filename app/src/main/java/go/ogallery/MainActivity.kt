@@ -20,7 +20,7 @@ import go.ogallery.databinding.ItemFolderBinding
 import java.io.File
 import java.util.concurrent.Executors
 
-data class Video(val path: String, val name: String, val folder: String, val duration: Long, val date: Long, val size: Long)
+data class Video(val path: String, val name: String, val folder: String, val duration: Long, val date: Long, val size: Long, val id: Long = 0)
 data class Folder(val name: String, val path: String, val videos: List<Video>)
 
 class MainActivity : AppCompatActivity() {
@@ -86,14 +86,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun queryVideos(): List<Video> {
         val list = mutableListOf<Video>()
-        val cols = arrayOf(MediaStore.Video.Media.DATA, MediaStore.Video.Media.DISPLAY_NAME,
+        val cols = arrayOf(MediaStore.Video.Media.DATA, MediaStore.Video.Media.DISPLAY_NAME, MediaStore.Video.Media._ID,
             MediaStore.Video.Media.DURATION, MediaStore.Video.Media.DATE_MODIFIED, MediaStore.Video.Media.SIZE)
         contentResolver.query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, cols, null, null,
             MediaStore.Video.Media.DATE_MODIFIED + " DESC")?.use { c ->
             while (c.moveToNext()) {
                 val path = c.getString(0) ?: continue
                 list.add(Video(path, c.getString(1) ?: File(path).name, File(path).parent ?: "",
-                    c.getLong(2), c.getLong(3), c.getLong(4)))
+                    c.getLong(3), c.getLong(4), c.getLong(5), c.getLong(2)))
             }
         }
         return list
@@ -174,17 +174,23 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton(android.R.string.ok, null).show()
     }
 
-    private fun thumb(path: String, iv: ImageView) {
-        iv.tag = path
+    private fun thumb(video: Video, iv: ImageView) {
+        iv.tag = video.path
         pool.execute {
             val bmp: Bitmap? = try {
-                val r = MediaMetadataRetriever()
-                r.setDataSource(path)
-                val frame = r.getFrameAtTime(1000000)
-                r.release()
-                frame?.let { Bitmap.createScaledBitmap(it, 320, 180, true) }
+                if (Build.VERSION.SDK_INT >= 29 && video.id > 0) {
+                    contentResolver.loadThumbnail(
+                        android.content.ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, video.id),
+                        android.util.Size(320, 180), null)
+                } else {
+                    val r = MediaMetadataRetriever()
+                    r.setDataSource(video.path)
+                    val frame = r.getFrameAtTime(1000000)
+                    r.release()
+                    frame?.let { Bitmap.createScaledBitmap(it, 320, 180, true) }
+                }
             } catch (_: Exception) { null }
-            runOnUiThread { if (iv.tag == path && bmp != null) iv.setImageBitmap(bmp) }
+            runOnUiThread { if (iv.tag == video.path && bmp != null) iv.setImageBitmap(bmp) }
         }
     }
 
@@ -197,7 +203,7 @@ class MainActivity : AppCompatActivity() {
             h.bind.name.text = f.name
             h.bind.count.text = f.videos.size.toString()
             h.bind.thumb.setImageBitmap(null)
-            f.videos.firstOrNull()?.let { thumb(it.path, h.bind.thumb) }
+            f.videos.firstOrNull()?.let { thumb(it, h.bind.thumb) }
             h.bind.root.setOnClickListener { current = f; showVideos(f.videos, f.name) }
         }
     }
@@ -212,7 +218,7 @@ class MainActivity : AppCompatActivity() {
             val sec = v.duration / 1000
             h.bind.count.text = if (sec > 0) "%d:%02d".format(sec / 60, sec % 60) else ""
             h.bind.thumb.setImageBitmap(null)
-            thumb(v.path, h.bind.thumb)
+            thumb(v, h.bind.thumb)
             h.bind.root.setOnClickListener { play(items, i) }
         }
     }
