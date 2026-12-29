@@ -76,8 +76,7 @@ class MainActivity : AppCompatActivity() {
         }
         pool.execute {
             val videos = queryVideos()
-            val grouped = videos.groupBy { it.folder }.map { (path, v) -> Folder(File(path).name, path, sortVideos(v)) }
-                .sortedBy { it.name.lowercase() }
+            val grouped = sortFolders(videos.groupBy { it.folder }.map { (path, v) -> Folder(File(path).name, path, sortVideos(v)) })
             prefs.cache = videos.joinToString("\n") { it.folder + "|" + it.path }
             runOnUiThread {
                 folders = grouped
@@ -108,6 +107,13 @@ class MainActivity : AppCompatActivity() {
         else -> v.sortedByDescending { it.date }
     }
 
+    private fun sortFolders(f: List<Folder>) = when (prefs.sort) {
+        1 -> f.sortedBy { it.name.lowercase() }
+        2 -> f.sortedByDescending { folder -> folder.videos.sumOf { it.size } }
+        3 -> f.sortedByDescending { folder -> folder.videos.sumOf { it.duration } }
+        else -> f.sortedByDescending { folder -> folder.videos.maxOfOrNull { it.date } ?: 0 }
+    }
+
     private fun filter(q: String) {
         if (current != null || allMode) return
         val f = if (q.isEmpty()) folders else folders.filter { it.name.contains(q, true) }
@@ -119,7 +125,7 @@ class MainActivity : AppCompatActivity() {
             else GridLayoutManager(this, prefs.columns)
         b.title.visibility = View.GONE
         b.empty.visibility = if (folders.isEmpty()) View.VISIBLE else View.GONE
-        b.grid.adapter = FolderAdapter(folders)
+        b.grid.adapter = FolderAdapter(sortFolders(folders))
     }
 
     private fun showVideos(videos: List<Video>, title: String) {
