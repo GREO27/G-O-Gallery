@@ -32,6 +32,7 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
+        prefs = Prefs(this)
         b = ActivityPlayerBinding.inflate(layoutInflater)
         if (android.os.Build.VERSION.SDK_INT >= 28) {
             window.attributes.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -44,7 +45,6 @@ class PlayerActivity : AppCompatActivity() {
             }
         }
         setContentView(b.root)
-        prefs = Prefs(this)
         paths = intent.getStringArrayListExtra("paths") ?: intent.data?.let { listOf(it.toString()) } ?: emptyList()
         index = intent.getIntExtra("index", 0)
         b.btnBack.setOnClickListener { finish() }

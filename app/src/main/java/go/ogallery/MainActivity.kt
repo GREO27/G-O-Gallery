@@ -188,7 +188,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showAbout() {
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 32, 48, 16) }
-        layout.addView(TextView(this).apply { text = "Version 1.0.0"; textSize = 16f })
+        layout.addView(TextView(this).apply { text = "Version " + (try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "" }); textSize = 16f })
         layout.addView(Switch(this).apply {
             text = "Crash log"; isChecked = prefs.crashLog
             setOnCheckedChangeListener { _, c -> prefs.crashLog = c }
@@ -196,6 +196,18 @@ class MainActivity : AppCompatActivity() {
         val f = File(getExternalFilesDir(null), "crash/crash.txt")
         layout.addView(TextView(this).apply {
             text = if (f.exists()) f.readText().takeLast(4000) else "No crash recorded."; textSize = 12f
+        })
+        layout.addView(android.widget.Button(this).apply {
+            text = "Export log"; isAllCaps = false
+            setOnClickListener {
+                val text = if (f.exists()) f.readText() else "No crash recorded."
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "G'O Gallery crash log")
+                    putExtra(Intent.EXTRA_TEXT, text)
+                }
+                startActivity(Intent.createChooser(send, "Export log"))
+            }
         })
         androidx.appcompat.app.AlertDialog.Builder(this).setTitle("About")
             .setView(ScrollView(this).apply { addView(layout) })
