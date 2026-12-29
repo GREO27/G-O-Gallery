@@ -46,7 +46,7 @@ class SettingsActivity : AppCompatActivity() {
         layout.addView(row("Animation", "Fade"))
         layout.addView(row("Interval", "Video length"))
         layout.addView(section("About"))
-        layout.addView(row("Version", "1.0.3"))
+        layout.addView(row("Version", "1.0.6"))
         layout.addView(Switch(this).apply {
             text = "Crash log"; isChecked = prefs.crashLog; setPadding(48, 16, 48, 16)
             minimumHeight = (48 * resources.displayMetrics.density).toInt()

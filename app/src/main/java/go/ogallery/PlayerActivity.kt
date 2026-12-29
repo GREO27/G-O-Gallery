@@ -120,6 +120,7 @@ class PlayerActivity : AppCompatActivity() {
         val exo = ExoPlayer.Builder(this).build()
         player = exo
         b.playerView.player = exo
+        b.playerView.subtitleView?.visibility = View.GONE
         val builder = MediaItem.Builder().setUri(Uri.fromFile(File(path)))
         sidecar(path)?.let { sub ->
             val mime = when (sub.extension.lowercase()) {
