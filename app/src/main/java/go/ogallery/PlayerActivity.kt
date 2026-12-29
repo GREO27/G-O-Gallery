@@ -26,6 +26,8 @@ class PlayerActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private var externalSub: String? = null
     private var subEnabled = true
+    private var lastTap = 0L
+    private var lastTapX = 0f
     private var fontPath: String? = null
 
     override fun onCreate(s: Bundle?) {
@@ -36,6 +38,18 @@ class PlayerActivity : AppCompatActivity() {
         paths = intent.getStringArrayListExtra("paths") ?: intent.data?.let { listOf(it.toString()) } ?: emptyList()
         index = intent.getIntExtra("index", 0)
         b.btnBack.setOnClickListener { finish() }
+        b.playerView.setOnTouchListener { v, e ->
+            if (e.action == android.view.MotionEvent.ACTION_UP) {
+                val now = System.currentTimeMillis()
+                if (now - lastTap < 300) {
+                    val sec = prefs.tapSeconds * 1000L
+                    if (e.x < v.width / 2) player?.seekTo(((player?.currentPosition ?: 0) - sec).coerceAtLeast(0))
+                    else player?.seekTo((player?.currentPosition ?: 0) + sec)
+                    lastTap = 0
+                } else lastTap = now
+            }
+            false
+        }
         b.btnPlay.setOnClickListener { toggle() }
         b.btnPrev.setOnClickListener { move(-1) }
         b.btnNext.setOnClickListener { move(1) }
@@ -59,13 +73,9 @@ class PlayerActivity : AppCompatActivity() {
         b.btnHide.setOnClickListener { showSubtitlePicker() }
         b.btnHide.setOnLongClickListener { showSubtitleSettings(); true }
         b.playerView.setOnClickListener { toggleBars() }
-        b.seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                if (fromUser) player?.seekTo(progress.toLong())
-            }
-            override fun onStartTrackingTouch(sb: SeekBar?) {}
-            override fun onStopTrackingTouch(sb: SeekBar?) {}
-        })
+        b.seek.addOnChangeListener { _, value, fromUser ->
+            if (fromUser) player?.seekTo(value.toLong())
+        }
         start()
         handler.post(progressRunnable)
     }
@@ -136,6 +146,7 @@ class PlayerActivity : AppCompatActivity() {
         exo.setMediaItem(builder.build())
         exo.addListener(object : Player.Listener {
             override fun onCues(cueGroup: CueGroup) {
+                if (!subEnabled) { b.subtitle.text = ""; return }
                 val text = cueGroup.cues.mapNotNull { it.text?.toString() }.joinToString("\n")
                 b.subtitle.text = text
                 b.subtitle.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
@@ -190,8 +201,8 @@ class PlayerActivity : AppCompatActivity() {
         override fun run() {
             val p = player
             if (p != null && p.duration > 0) {
-                b.seek.max = p.duration.toInt()
-                b.seek.progress = p.currentPosition.toInt()
+                b.seek.valueTo = p.duration.coerceAtLeast(1).toFloat()
+                if (!b.seek.isPressed) b.seek.value = p.currentPosition.toFloat().coerceIn(0f, b.seek.valueTo)
                 b.time.text = fmt(p.currentPosition)
                 b.duration.text = fmt(p.duration)
             }
@@ -255,6 +266,9 @@ class PlayerActivity : AppCompatActivity() {
                 }
             }
         }
+        externalSub?.let { items.add(java.io.File(it).name); actions.add { subEnabled = true; start() } }
+        items.add("Choose external subtitle")
+        actions.add { pickFile(4101) }
         items.add("Off")
         actions.add { subEnabled = false; b.subtitle.visibility = android.view.View.GONE }
         androidx.appcompat.app.AlertDialog.Builder(this)
@@ -290,6 +304,10 @@ class PlayerActivity : AppCompatActivity() {
         layout.addView(CheckBox(this).apply {
             text = "Bold"; isChecked = prefs.subBold
             setOnCheckedChangeListener { _, c -> prefs.subBold = c; applySubStyle() }
+        })
+        layout.addView(CheckBox(this).apply {
+            text = "Outline"; isChecked = prefs.subOutline
+            setOnCheckedChangeListener { _, c -> prefs.subOutline = c; applySubStyle() }
         })
         layout.addView(Button(this).apply {
             text = "Choose external subtitle"; isAllCaps = false

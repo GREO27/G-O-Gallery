@@ -16,5 +16,7 @@ class Prefs(c: Context) {
     var homeAll: Boolean get() = p.getBoolean("homeAll", false); set(v) = p.edit().putBoolean("homeAll", v).apply()
     var autoplay: Boolean get() = p.getBoolean("autoplay", true); set(v) = p.edit().putBoolean("autoplay", v).apply()
     var theme: Int get() = p.getInt("theme", 0); set(v) = p.edit().putInt("theme", v).apply()
+    var subOutline: Boolean get() = p.getBoolean("subOutline", true); set(v) = p.edit().putBoolean("subOutline", v).apply()
+    var tapSeconds: Int get() = p.getInt("tapSeconds", 10); set(v) = p.edit().putInt("tapSeconds", v).apply()
     var cache: String get() = p.getString("cache", "") ?: ""; set(v) = p.edit().putString("cache", v).apply()
 }

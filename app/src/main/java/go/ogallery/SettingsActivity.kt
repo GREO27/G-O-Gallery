@@ -66,6 +66,11 @@ class SettingsActivity : AppCompatActivity() {
                 prefs.subBottom = listOf(0,4,8,14,20,30)[i]
             }
         })
+        layout.addView(row("Double tap seek", "${prefs.tapSeconds} seconds") {
+            picker("Double tap seek", arrayOf("5","10","15","30","60"), listOf(5,10,15,30,60).indexOf(prefs.tapSeconds).coerceAtLeast(0)) { i ->
+                prefs.tapSeconds = listOf(5,10,15,30,60)[i]
+            }
+        })
         layout.addView(section("Slideshow"))
         layout.addView(row("Animation", "Fade"))
         layout.addView(row("Interval", "Video length"))
