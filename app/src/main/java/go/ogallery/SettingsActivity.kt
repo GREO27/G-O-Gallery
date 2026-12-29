@@ -71,6 +71,9 @@ class SettingsActivity : AppCompatActivity() {
                 prefs.tapSeconds = listOf(5,10,15,30,60)[i]
             }
         })
+        layout.addView(row("Default decoder", arrayOf("HW","HW+","SW","SW+")[prefs.decoderMode]) {
+            picker("Default decoder", arrayOf("HW","HW+","SW","SW+"), prefs.decoderMode) { i -> prefs.decoderMode = i }
+        })
         layout.addView(section("Slideshow"))
         layout.addView(row("Animation", "Fade"))
         layout.addView(row("Interval", "Video length"))

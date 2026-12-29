@@ -227,10 +227,10 @@ class PlayerActivity : AppCompatActivity() {
     private fun showMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
         listOf("Rename", "Copy to", "Move to", "Create shortcut", "Open with", "Set as",
-            "Change orientation", "Slideshow", "Subtitle", "Settings").forEach { menu.menu.add(it) }
+            "Change orientation", "Slideshow", "Decoder", "Settings").forEach { menu.menu.add(it) }
         menu.setOnMenuItemClickListener {
             when (it.title) {
-                "Subtitle" -> showSubtitleMenu()
+                "Decoder" -> showDecoderPicker()
                 "Settings" -> startActivity(Intent(this, SettingsActivity::class.java))
                 "Change orientation" -> {
                     requestedOrientation = if (resources.configuration.orientation ==
@@ -314,6 +314,7 @@ class PlayerActivity : AppCompatActivity() {
         }
         slider("Size", 10, 40, prefs.subSize) { prefs.subSize = it }
         slider("Bottom distance (%)", 0, 40, prefs.subBottom) { prefs.subBottom = it }
+        slider("Background size", 0, 40, prefs.subBgSize) { prefs.subBgSize = it }
         slider("Background opacity (%)", 0, 100, prefs.subBgOpacity) { prefs.subBgOpacity = it }
         layout.addView(android.widget.CheckBox(this).apply {
             text = "Bold"; isChecked = prefs.subBold
@@ -337,6 +338,14 @@ class PlayerActivity : AppCompatActivity() {
         androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Atur subtitle")
             .setView(android.widget.ScrollView(this).apply { addView(layout) })
             .setPositiveButton("OK", null).show()
+    }
+
+    private fun showDecoderPicker() {
+        val items = arrayOf("HW", "HW+", "SW", "SW+")
+        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Decoder")
+            .setSingleChoiceItems(items, prefs.decoderMode) { d, i ->
+                prefs.decoderMode = i; d.dismiss(); start()
+            }.show()
     }
 
     private fun pickFile(code: Int) {
