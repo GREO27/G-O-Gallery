@@ -45,6 +45,7 @@ class PlayerActivity : AppCompatActivity() {
             }
         }
         setContentView(b.root)
+        if (prefs.hideFade) { b.topBar.background = null; b.bottomBar.background = null }
         paths = intent.getStringArrayListExtra("paths") ?: intent.data?.let { listOf(it.toString()) } ?: emptyList()
         index = intent.getIntExtra("index", 0)
         b.btnBack.setOnClickListener { finish() }
@@ -165,7 +166,7 @@ class PlayerActivity : AppCompatActivity() {
                         .setTextAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
                         .setPosition(0.5f)
                         .setPositionAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_MIDDLE)
-                        .setSize(0.9f)
+                        .setSize((0.7f + prefs.subBgSize / 100f).coerceAtMost(1f))
                         .setLine(1f - prefs.subBottom / 100f, androidx.media3.common.text.Cue.LINE_TYPE_FRACTION)
                         .setLineAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_END)
                         .build()
@@ -220,6 +221,11 @@ class PlayerActivity : AppCompatActivity() {
             }
             handler.postDelayed(this, 500)
         }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        if (!prefs.backgroundPlay) player?.pause()
     }
 
     private fun fmt(ms: Long): String {

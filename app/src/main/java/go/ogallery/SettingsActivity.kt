@@ -51,16 +51,6 @@ class SettingsActivity : AppCompatActivity() {
             picker("Sort by", arrayOf("Date","Name","Size","Duration"), prefs.sort) { i -> prefs.sort = i }
         })
         layout.addView(section("Video player"))
-        layout.addView(Switch(this).apply {
-            text = "Autoplay"; isChecked = prefs.autoplay; setPadding(48, 16, 48, 16)
-            minimumHeight = (48 * resources.displayMetrics.density).toInt()
-            setOnCheckedChangeListener { _, c -> prefs.autoplay = c }
-        })
-        layout.addView(row("Subtitle size", "${prefs.subSize} sp") {
-            picker("Subtitle size", arrayOf("14","16","18","20","24","28"), listOf(14,16,18,20,24,28).indexOf(prefs.subSize).coerceAtLeast(0)) { i ->
-                prefs.subSize = listOf(14,16,18,20,24,28)[i]
-            }
-        })
         layout.addView(row("Subtitle bottom distance", "${prefs.subBottom}%") {
             picker("Subtitle bottom distance", arrayOf("0%","4%","8%","14%","20%","30%"), listOf(0,4,8,14,20,30).indexOf(prefs.subBottom).coerceAtLeast(0)) { i ->
                 prefs.subBottom = listOf(0,4,8,14,20,30)[i]
@@ -80,6 +70,14 @@ class SettingsActivity : AppCompatActivity() {
         layout.addView(Switch(this).apply {
             text = "Immersive view"; isChecked = prefs.immersive; setPadding(48, 16, 48, 16)
             setOnCheckedChangeListener { _, c -> prefs.immersive = c }
+        })
+        layout.addView(Switch(this).apply {
+            text = "Background play"; isChecked = prefs.backgroundPlay; setPadding(48, 16, 48, 16)
+            setOnCheckedChangeListener { _, c -> prefs.backgroundPlay = c }
+        })
+        layout.addView(Switch(this).apply {
+            text = "Hide fade effect"; isChecked = prefs.hideFade; setPadding(48, 16, 48, 16)
+            setOnCheckedChangeListener { _, c -> prefs.hideFade = c }
         })
         layout.addView(section("Slideshow"))
         layout.addView(row("Animation", "Fade"))

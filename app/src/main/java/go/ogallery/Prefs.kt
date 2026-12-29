@@ -21,5 +21,7 @@ class Prefs(c: Context) {
     var decoderMode: Int get() = p.getInt("decoderMode", 0); set(v) = p.edit().putInt("decoderMode", v).apply()
     var repeatDefault: Int get() = p.getInt("repeatDefault", 0); set(v) = p.edit().putInt("repeatDefault", v).apply()
     var immersive: Boolean get() = p.getBoolean("immersive", true); set(v) = p.edit().putBoolean("immersive", v).apply()
+    var backgroundPlay: Boolean get() = p.getBoolean("backgroundPlay", false); set(v) = p.edit().putBoolean("backgroundPlay", v).apply()
+    var hideFade: Boolean get() = p.getBoolean("hideFade", false); set(v) = p.edit().putBoolean("hideFade", v).apply()
     var cache: String get() = p.getString("cache", "") ?: ""; set(v) = p.edit().putString("cache", v).apply()
 }

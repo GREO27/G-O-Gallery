@@ -221,7 +221,7 @@ class MainActivity : AppCompatActivity() {
                 if (Build.VERSION.SDK_INT >= 29 && video.id > 0) {
                     contentResolver.loadThumbnail(
                         android.content.ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, video.id),
-                        android.util.Size(320, 180), null)
+                        android.util.Size(640, 640), null)
                 } else {
                     val r = MediaMetadataRetriever()
                     r.setDataSource(video.path)
