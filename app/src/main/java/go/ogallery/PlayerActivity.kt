@@ -292,7 +292,6 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun showSubtitlePicker() {
-        val candidates = subtitleCandidates(currentPath())
         val items = mutableListOf<String>()
         val actions = mutableListOf<() -> Unit>()
         player?.currentTracks?.groups?.forEach { group ->
@@ -303,10 +302,6 @@ class PlayerActivity : AppCompatActivity() {
                     actions.add { subEnabled = true; externalSub = null; start() }
                 }
             }
-        }
-        candidates.forEach { cand ->
-            items.add(cand.name)
-            actions.add { externalSub = cand.absolutePath; subEnabled = true; start() }
         }
         items.add("Off")
         actions.add { subEnabled = false; b.subtitle.visibility = android.view.View.GONE }
@@ -344,26 +339,13 @@ class PlayerActivity : AppCompatActivity() {
             text = "Bold"; isChecked = prefs.subBold
             setOnCheckedChangeListener { _, c -> prefs.subBold = c; applySubStyle() }
         })
-        val candidates = subtitleCandidates(currentPath())
         if (candidates.isNotEmpty()) {
             layout.addView(TextView(this).apply { text = "Subtitle in folder"; setPadding(0, 24, 0, 0) })
             val used = externalSub?.let { java.io.File(it).name }
                 ?: SubtitleSupport.findSidecar(currentPath())?.name
                 ?: candidates.firstOrNull()?.name ?: "None"
             layout.addView(TextView(this).apply { text = "Used: $used"; alpha = 0.7f; textSize = 13f; setPadding(0, 8, 0, 8) })
-            candidates.forEach { cand ->
-                layout.addView(Button(this).apply {
-                    text = cand.name; isAllCaps = false; maxLines = 2
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                    setOnClickListener { externalSub = cand.absolutePath; toast(cand.name); start() }
-                })
-            }
             layout.addView(Button(this).apply {
-                text = "Clear external subtitle"; isAllCaps = false
-                setOnClickListener { externalSub = null; toast("External subtitle cleared"); start() }
-            })
-        }
-        layout.addView(Button(this).apply {
             text = "Choose external subtitle"; isAllCaps = false
             setOnClickListener { pickFile(4101) }
         })
