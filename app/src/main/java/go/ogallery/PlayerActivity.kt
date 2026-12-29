@@ -70,7 +70,7 @@ class PlayerActivity : AppCompatActivity() {
             }
             applyRepeat()
         }
-        b.btnHide.setOnClickListener { showSubtitlePicker() }
+        b.btnHide.setOnClickListener { showSubtitleMenu() }
         b.btnHide.setOnLongClickListener { showSubtitleSettings(); true }
         b.playerView.setOnClickListener { toggleBars() }
         b.seek.setLabelFormatter { value -> fmt(value.toLong()) }
@@ -130,7 +130,7 @@ class PlayerActivity : AppCompatActivity() {
             .build()
         player = exo
         b.playerView.player = exo
-        b.playerView.subtitleView?.visibility = View.GONE
+        b.playerView.subtitleView?.visibility = View.VISIBLE
         val builder = MediaItem.Builder().setUri(Uri.fromFile(File(path)))
         externalSub?.let { java.io.File(it) }?.takeIf { it.exists() }?.let { sub ->
             val mime = when (sub.extension.lowercase()) {
@@ -253,6 +253,19 @@ class PlayerActivity : AppCompatActivity() {
             true
         }
         menu.show()
+    }
+
+    private fun showSubtitleMenu() {
+        val items = arrayOf("Pilih trek subtitle", "File subtitle", "Atur subtitle")
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Subtitle")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> showSubtitlePicker()
+                    1 -> pickFile(4101)
+                    else -> showSubtitleSettings()
+                }
+            }.show()
     }
 
     private fun showSubtitlePicker() {
