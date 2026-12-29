@@ -149,7 +149,14 @@ class PlayerActivity : AppCompatActivity() {
             override fun onCues(cueGroup: CueGroup) {
                 val sv = b.playerView.subtitleView ?: return
                 if (!subEnabled) { sv.setCues(emptyList()); return }
-                sv.setCues(cueGroup.cues)
+                sv.setCues(cueGroup.cues.map { cue ->
+                    cue.buildUpon()
+                        .setTextAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+                        .setPosition(0.5f)
+                        .setPositionAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_MIDDLE)
+                        .setSize(0.9f)
+                        .build()
+                })
                 applySubStyle()
             }
             override fun onPlaybackStateChanged(state: Int) {
@@ -254,7 +261,7 @@ class PlayerActivity : AppCompatActivity() {
                 when (which) {
                     0 -> showTrackPicker()
                     1 -> pickFile(4101)
-                    else -> showTrackPicker()
+                    else -> showSubtitleCustomize()
                 }
             }.show()
     }
@@ -284,6 +291,52 @@ class PlayerActivity : AppCompatActivity() {
         externalSub?.let { labels.add(java.io.File(it).name); actions.add { subEnabled = true; start() } }
         androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Subtitle")
             .setItems(labels.toTypedArray()) { _, i -> actions[i]() }.show()
+    }
+
+    private fun showSubtitleCustomize() {
+        val layout = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 24)
+        }
+        fun slider(label: String, min: Int, max: Int, value: Int, onChange: (Int) -> Unit) {
+            val tv = android.widget.TextView(this).apply { text = "$label: $value" }
+            val sb = android.widget.SeekBar(this).apply {
+                this.max = max - min; progress = value - min
+                setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(s: android.widget.SeekBar?, p: Int, f: Boolean) {
+                        val v = p + min; tv.text = "$label: $v"; onChange(v); applySubStyle()
+                    }
+                    override fun onStartTrackingTouch(s: android.widget.SeekBar?) {}
+                    override fun onStopTrackingTouch(s: android.widget.SeekBar?) {}
+                })
+            }
+            layout.addView(tv); layout.addView(sb)
+        }
+        slider("Size", 10, 40, prefs.subSize) { prefs.subSize = it }
+        slider("Bottom distance (%)", 0, 40, prefs.subBottom) { prefs.subBottom = it }
+        slider("Background opacity (%)", 0, 100, prefs.subBgOpacity) { prefs.subBgOpacity = it }
+        layout.addView(android.widget.CheckBox(this).apply {
+            text = "Bold"; isChecked = prefs.subBold
+            setOnCheckedChangeListener { _, c -> prefs.subBold = c; applySubStyle() }
+        })
+        layout.addView(android.widget.CheckBox(this).apply {
+            text = "Outline"; isChecked = prefs.subOutline
+            setOnCheckedChangeListener { _, c -> prefs.subOutline = c; applySubStyle() }
+        })
+        val colors = arrayOf("White", "Yellow", "Cyan", "Green")
+        layout.addView(android.widget.Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(this@PlayerActivity, android.R.layout.simple_spinner_dropdown_item, colors)
+            setSelection(prefs.subColor)
+            onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(a: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) {
+                    prefs.subColor = pos; applySubStyle()
+                }
+                override fun onNothingSelected(a: android.widget.AdapterView<*>?) {}
+            }
+        })
+        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Atur subtitle")
+            .setView(android.widget.ScrollView(this).apply { addView(layout) })
+            .setPositiveButton("OK", null).show()
     }
 
     private fun pickFile(code: Int) {
