@@ -192,9 +192,9 @@ class PlayerActivity : AppCompatActivity() {
 
     fun applySubStyle() {
         val sv = b.playerView.subtitleView ?: return
-        sv.setApplyEmbeddedStyles(true)
+        sv.setApplyEmbeddedStyles(false)
         sv.setApplyEmbeddedFontSizes(false)
-        sv.setFractionalTextSize(prefs.subSize / 300f)
+        sv.setFractionalTextSize((prefs.subSize + prefs.subBgSize) / 300f)
         sv.setBottomPaddingFraction(prefs.subBottom / 100f)
         val color = when (prefs.subColor) {
             1 -> Color.YELLOW; 2 -> Color.CYAN; 3 -> Color.GREEN; else -> Color.WHITE
@@ -205,7 +205,7 @@ class PlayerActivity : AppCompatActivity() {
                 color, Color.argb(alpha, 0, 0, 0), Color.TRANSPARENT,
                 if (prefs.subOutline) androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE else androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_NONE,
                 Color.BLACK,
-                if (prefs.subBold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                if (android.os.Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.DEFAULT, 400 + prefs.subBoldSize * 100, false) else if (prefs.subBold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             )
         )
     }
