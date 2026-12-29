@@ -121,7 +121,7 @@ class PlayerActivity : AppCompatActivity() {
         b.playerView.player = exo
         b.playerView.subtitleView?.visibility = View.GONE
         val builder = MediaItem.Builder().setUri(Uri.fromFile(File(path)))
-        sidecar(path)?.let { sub ->
+        externalSub?.let { java.io.File(it) }?.takeIf { it.exists() }?.let { sub ->
             val mime = when (sub.extension.lowercase()) {
                 "vtt" -> MimeTypes.TEXT_VTT
                 "ass", "ssa" -> MimeTypes.TEXT_SSA
