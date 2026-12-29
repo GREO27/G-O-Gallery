@@ -147,10 +147,9 @@ class PlayerActivity : AppCompatActivity() {
         exo.setMediaItem(builder.build())
         exo.addListener(object : Player.Listener {
             override fun onCues(cueGroup: CueGroup) {
-                if (!subEnabled) { b.subtitle.text = ""; return }
-                val text = cueGroup.cues.mapNotNull { it.text?.toString() }.joinToString("\n")
-                b.subtitle.text = text
-                b.subtitle.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+                val sv = b.playerView.subtitleView ?: return
+                if (!subEnabled) { sv.setCues(emptyList()); return }
+                sv.setCues(cueGroup.cues)
                 applySubStyle()
             }
             override fun onPlaybackStateChanged(state: Int) {
@@ -171,31 +170,23 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     fun applySubStyle() {
-        val tv = b.subtitle
-        tv.textSize = prefs.subSize.toFloat()
-        tv.setTextColor(when (prefs.subColor) {
+        val sv = b.playerView.subtitleView ?: return
+        sv.setApplyEmbeddedStyles(true)
+        sv.setApplyEmbeddedFontSizes(false)
+        sv.setFractionalTextSize(prefs.subSize / 300f)
+        sv.setBottomPaddingFraction(prefs.subBottom / 100f)
+        val color = when (prefs.subColor) {
             1 -> Color.YELLOW; 2 -> Color.CYAN; 3 -> Color.GREEN; else -> Color.WHITE
-        })
-        tv.typeface = try {
-            if (!fontPath.isNullOrEmpty()) Typeface.createFromFile(fontPath)
-            else if (prefs.subBold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-        } catch (_: Exception) { Typeface.DEFAULT }
-        if (prefs.subBold && tv.typeface != null) tv.typeface = Typeface.create(tv.typeface, Typeface.BOLD)
-        val alpha = prefs.subBgOpacity * 255 / 100
-        tv.setBackgroundColor(Color.argb(alpha, 0, 0, 0))
-        tv.setPadding(24 + prefs.subBgSize, prefs.subBgSize, 24 + prefs.subBgSize, prefs.subBgSize)
-        val parentH = (tv.parent as? View)?.height ?: 0
-        val parentW = (tv.parent as? View)?.width ?: 0
-        val size = player?.videoSize
-        val renderedH = if (size != null && size.width > 0 && size.height > 0 && parentW > 0) {
-            val hFromW = (parentW.toFloat() * size.height / size.width).toInt()
-            if (hFromW <= parentH) hFromW else parentH
-        } else b.playerView.height
-        val bottom = ((parentH - renderedH) / 2 + renderedH * prefs.subBottom / 100)
-        (tv.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let {
-            it.bottomMargin = bottom.coerceAtLeast(0)
-            tv.layoutParams = it
         }
+        val alpha = prefs.subBgOpacity * 255 / 100
+        sv.setStyle(
+            androidx.media3.ui.CaptionStyleCompat(
+                color, Color.argb(alpha, 0, 0, 0), Color.TRANSPARENT,
+                if (prefs.subOutline) androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE else androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_NONE,
+                Color.BLACK,
+                if (prefs.subBold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            )
+        )
     }
 
     private val progressRunnable = object : Runnable {
@@ -284,7 +275,7 @@ class PlayerActivity : AppCompatActivity() {
         items.add("Choose external subtitle")
         actions.add { pickFile(4101) }
         items.add("Off")
-        actions.add { subEnabled = false; b.subtitle.visibility = android.view.View.GONE }
+        actions.add { subEnabled = false; b.playerView.subtitleView?.setCues(emptyList()) }
         androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle("Subtitle")
             .setItems(items.toTypedArray()) { _, i -> actions[i]() }
@@ -303,7 +294,7 @@ class PlayerActivity : AppCompatActivity() {
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(sb: SeekBar?, p: Int, u: Boolean) {
                         val v = p + min; tv.text = "$label: $v"; onChange(v); applySubStyle()
-                        if (b.subtitle.text.isNullOrEmpty()) { b.subtitle.text = "Subtitle preview"; b.subtitle.visibility = View.VISIBLE }
+                        
                     }
                     override fun onStartTrackingTouch(sb: SeekBar?) {}
                     override fun onStopTrackingTouch(sb: SeekBar?) {}
