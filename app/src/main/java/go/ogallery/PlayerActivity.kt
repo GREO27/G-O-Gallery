@@ -148,17 +148,11 @@ class PlayerActivity : AppCompatActivity() {
         if (path.isEmpty()) return
         b.title.text = File(path).name
         player?.release()
-        val dataSources = androidx.media3.datasource.DefaultDataSource.Factory(this)
-        val sources = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
-            this, io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegSubtitleExtractorsFactory()
-        ).setDataSourceFactory(dataSources)
-            .let { io.github.anilbeesetti.nextlib.media3ext.ffdecoder.withFfmpegSubtitles(it, dataSources) }
         val exo = ExoPlayer.Builder(this)
             .setRenderersFactory(
                 io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory(this)
                     .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             )
-            .setMediaSourceFactory(sources)
             .build()
         player = exo
         b.playerView.player = exo
