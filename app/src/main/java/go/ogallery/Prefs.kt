@@ -23,5 +23,6 @@ class Prefs(c: Context) {
     var immersive: Boolean get() = p.getBoolean("immersive", true); set(v) = p.edit().putBoolean("immersive", v).apply()
     var backgroundPlay: Boolean get() = p.getBoolean("backgroundPlay", false); set(v) = p.edit().putBoolean("backgroundPlay", v).apply()
     var hideFade: Boolean get() = p.getBoolean("hideFade", false); set(v) = p.edit().putBoolean("hideFade", v).apply()
+    var subBoldSize: Int get() = p.getInt("subBoldSize", 1); set(v) = p.edit().putInt("subBoldSize", v).apply()
     var cache: String get() = p.getString("cache", "") ?: ""; set(v) = p.edit().putString("cache", v).apply()
 }

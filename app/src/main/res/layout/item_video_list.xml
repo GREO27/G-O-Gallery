@@ -1,7 +1,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="8dp" android:gravity="center_vertical">
     <FrameLayout android:layout_width="160dp" android:layout_height="90dp">
         <ImageView android:id="@+id/thumb" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:background="@drawable/thumb_rounded" android:clipToOutline="true"/>
-        <TextView android:id="@+id/duration" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|end" android:layout_margin="4dp" android:background="#B3000000" android:textColor="#FFFFFF" android:textSize="12sp" android:paddingStart="6dp" android:paddingEnd="6dp" android:paddingTop="2dp" android:paddingBottom="2dp"/>
+        <TextView android:id="@+id/duration" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|end" android:layout_margin="4dp" android:background="@drawable/time_pill" android:textColor="#FFFFFF" android:textSize="12sp" android:paddingStart="6dp" android:paddingEnd="6dp" android:paddingTop="2dp" android:paddingBottom="2dp"/>
     </FrameLayout>
     <LinearLayout android:orientation="vertical" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="12dp">
         <TextView android:id="@+id/name" android:maxLines="2" android:ellipsize="end" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content"/>

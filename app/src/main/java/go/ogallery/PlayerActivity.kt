@@ -136,7 +136,7 @@ class PlayerActivity : AppCompatActivity() {
             .setTrackSelector(trackSelector)
             .setRenderersFactory(
                 io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory(this)
-                    .setExtensionRendererMode(if (prefs.decoderMode >= 2) androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER else androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+                    .setExtensionRendererMode(if (prefs.decoderMode >= 1) androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER else androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             )
             .setMediaSourceFactory(sources)
             .build()
@@ -333,6 +333,7 @@ class PlayerActivity : AppCompatActivity() {
         }
         slider("Size", 10, 40, prefs.subSize) { prefs.subSize = it }
         slider("Bottom distance (%)", 0, 40, prefs.subBottom) { prefs.subBottom = it }
+        slider("Bold size", 0, 3, prefs.subBoldSize) { prefs.subBoldSize = it }
         slider("Background size", 0, 40, prefs.subBgSize) { prefs.subBgSize = it }
         slider("Background opacity (%)", 0, 100, prefs.subBgOpacity) { prefs.subBgOpacity = it }
         layout.addView(android.widget.CheckBox(this).apply {
