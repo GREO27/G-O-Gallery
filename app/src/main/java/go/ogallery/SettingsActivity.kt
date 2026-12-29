@@ -51,11 +51,6 @@ class SettingsActivity : AppCompatActivity() {
             picker("Sort by", arrayOf("Date","Name","Size","Duration"), prefs.sort) { i -> prefs.sort = i }
         })
         layout.addView(section("Video player"))
-        layout.addView(row("Subtitle bottom distance", "${prefs.subBottom}%") {
-            picker("Subtitle bottom distance", arrayOf("0%","4%","8%","14%","20%","30%"), listOf(0,4,8,14,20,30).indexOf(prefs.subBottom).coerceAtLeast(0)) { i ->
-                prefs.subBottom = listOf(0,4,8,14,20,30)[i]
-            }
-        })
         layout.addView(row("Double tap seek", "${prefs.tapSeconds} seconds") {
             picker("Double tap seek", arrayOf("5","10","15","30","60"), listOf(5,10,15,30,60).indexOf(prefs.tapSeconds).coerceAtLeast(0)) { i ->
                 prefs.tapSeconds = listOf(5,10,15,30,60)[i]

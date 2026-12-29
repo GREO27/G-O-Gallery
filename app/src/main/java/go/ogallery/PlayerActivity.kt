@@ -166,7 +166,7 @@ class PlayerActivity : AppCompatActivity() {
                         .setTextAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
                         .setPosition(0.5f)
                         .setPositionAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_MIDDLE)
-                        .setSize((0.7f + prefs.subBgSize / 100f).coerceAtMost(1f))
+                        .setSize((0.5f + prefs.subBgSize / 80f).coerceAtMost(1f))
                         .setLine(1f - prefs.subBottom / 100f, androidx.media3.common.text.Cue.LINE_TYPE_FRACTION)
                         .setLineAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_END)
                         .build()
