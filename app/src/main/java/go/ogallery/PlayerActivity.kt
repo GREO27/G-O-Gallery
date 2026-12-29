@@ -22,7 +22,7 @@ class PlayerActivity : AppCompatActivity() {
     private var player: ExoPlayer? = null
     private var paths: List<String> = emptyList()
     private var index = 0
-    private var repeatMode = 0
+    private var repeatMode = -1
     private val handler = Handler(Looper.getMainLooper())
     private var externalSub: String? = null
     private var subEnabled = true
@@ -33,6 +33,16 @@ class PlayerActivity : AppCompatActivity() {
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
         b = ActivityPlayerBinding.inflate(layoutInflater)
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            window.attributes.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        if (prefs.immersive) {
+            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+            androidx.core.view.WindowInsetsControllerCompat(window, window.decorView).apply {
+                hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        }
         setContentView(b.root)
         prefs = Prefs(this)
         paths = intent.getStringArrayListExtra("paths") ?: intent.data?.let { listOf(it.toString()) } ?: emptyList()
@@ -68,7 +78,8 @@ class PlayerActivity : AppCompatActivity() {
                 2 -> { b.btnInfo.setImageResource(R.drawable.ic_repeat_all); b.btnInfo.alpha = 1f; toast("Repeat all") }
                 else -> { player?.shuffleModeEnabled = true; b.btnInfo.setImageResource(R.drawable.ic_shuffle); b.btnInfo.alpha = 1f; toast("Shuffle") }
             }
-            applyRepeat()
+            if (repeatMode < 0) repeatMode = prefs.repeatDefault
+        applyRepeat()
         }
         b.btnHide.setOnClickListener { showSubtitleMenu() }
         b.btnHide.setOnLongClickListener { showSubtitleMenu(); true }
@@ -124,7 +135,7 @@ class PlayerActivity : AppCompatActivity() {
             .setTrackSelector(trackSelector)
             .setRenderersFactory(
                 io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory(this)
-                    .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+                    .setExtensionRendererMode(if (prefs.decoderMode >= 2) androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER else androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             )
             .setMediaSourceFactory(sources)
             .build()
@@ -155,12 +166,14 @@ class PlayerActivity : AppCompatActivity() {
                         .setPosition(0.5f)
                         .setPositionAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_MIDDLE)
                         .setSize(0.9f)
+                        .setLine(1f - prefs.subBottom / 100f, androidx.media3.common.text.Cue.LINE_TYPE_FRACTION)
+                        .setLineAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_END)
                         .build()
                 })
                 applySubStyle()
             }
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_ENDED && repeatMode == 0) move(1)
+                if (state == Player.STATE_ENDED && repeatMode == 3) { index = paths.indices.random(); start() }
             }
             override fun onTracksChanged(tracks: Tracks) {
                 val hasText = tracks.groups.any { it.type == C.TRACK_TYPE_TEXT }

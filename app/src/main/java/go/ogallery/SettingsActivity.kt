@@ -74,6 +74,13 @@ class SettingsActivity : AppCompatActivity() {
         layout.addView(row("Default decoder", arrayOf("HW","HW+","SW","SW+")[prefs.decoderMode]) {
             picker("Default decoder", arrayOf("HW","HW+","SW","SW+"), prefs.decoderMode) { i -> prefs.decoderMode = i }
         })
+        layout.addView(row("Default repeat", arrayOf("Off","One","All","Shuffle")[prefs.repeatDefault]) {
+            picker("Default repeat", arrayOf("Off","One","All","Shuffle"), prefs.repeatDefault) { i -> prefs.repeatDefault = i }
+        })
+        layout.addView(Switch(this).apply {
+            text = "Immersive view"; isChecked = prefs.immersive; setPadding(48, 16, 48, 16)
+            setOnCheckedChangeListener { _, c -> prefs.immersive = c }
+        })
         layout.addView(section("Slideshow"))
         layout.addView(row("Animation", "Fade"))
         layout.addView(row("Interval", "Video length"))

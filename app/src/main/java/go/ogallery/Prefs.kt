@@ -19,5 +19,7 @@ class Prefs(c: Context) {
     var subOutline: Boolean get() = p.getBoolean("subOutline", true); set(v) = p.edit().putBoolean("subOutline", v).apply()
     var tapSeconds: Int get() = p.getInt("tapSeconds", 10); set(v) = p.edit().putInt("tapSeconds", v).apply()
     var decoderMode: Int get() = p.getInt("decoderMode", 0); set(v) = p.edit().putInt("decoderMode", v).apply()
+    var repeatDefault: Int get() = p.getInt("repeatDefault", 0); set(v) = p.edit().putInt("repeatDefault", v).apply()
+    var immersive: Boolean get() = p.getBoolean("immersive", true); set(v) = p.edit().putBoolean("immersive", v).apply()
     var cache: String get() = p.getString("cache", "") ?: ""; set(v) = p.edit().putString("cache", v).apply()
 }

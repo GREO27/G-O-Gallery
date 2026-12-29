@@ -137,7 +137,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showVideos(videos: List<Video>, title: String) {
-        b.grid.layoutManager = GridLayoutManager(this, prefs.columns)
+        b.grid.layoutManager = if (prefs.viewList) androidx.recyclerview.widget.LinearLayoutManager(this) else GridLayoutManager(this, prefs.columns)
         b.title.text = title
         b.title.visibility = View.VISIBLE
         b.grid.adapter = VideoAdapter(sortVideos(videos))
@@ -244,18 +244,32 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    inner class VideoAdapter(val items: List<Video>) : RecyclerView.Adapter<VideoAdapter.H>() {
+    inner class VideoAdapter(val items: List<Video>) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         inner class H(val bind: ItemFolderBinding) : RecyclerView.ViewHolder(bind.root)
-        override fun onCreateViewHolder(p: ViewGroup, t: Int) = H(ItemFolderBinding.inflate(layoutInflater, p, false))
+        inner class HL(val bind: go.ogallery.databinding.ItemVideoListBinding) : RecyclerView.ViewHolder(bind.root)
+        override fun getItemViewType(i: Int) = if (prefs.viewList) 1 else 0
+        override fun onCreateViewHolder(p: ViewGroup, t: Int): RecyclerView.ViewHolder =
+            if (t == 1) HL(go.ogallery.databinding.ItemVideoListBinding.inflate(layoutInflater, p, false))
+            else H(ItemFolderBinding.inflate(layoutInflater, p, false))
         override fun getItemCount() = items.size
-        override fun onBindViewHolder(h: H, i: Int) {
+        override fun onBindViewHolder(h: RecyclerView.ViewHolder, i: Int) {
             val v = items[i]
-            h.bind.name.text = v.name
             val sec = v.duration / 1000
-            h.bind.count.text = if (sec > 0) "%d:%02d".format(sec / 60, sec % 60) else ""
-            h.bind.thumb.setImageBitmap(null)
-            thumb(v, h.bind.thumb)
-            h.bind.root.setOnClickListener { play(items, i) }
+            val dur = if (sec > 0) "%d:%02d".format(sec / 60, sec % 60) else ""
+            if (h is HL) {
+                h.bind.name.text = v.name
+                h.bind.duration.text = dur
+                val mb = v.size / 1024.0 / 1024.0
+                val date = java.text.SimpleDateFormat("d MMM", java.util.Locale.ENGLISH).format(java.util.Date(v.date * 1000))
+                h.bind.meta.text = "%.1f MB  •  %s".format(mb, date)
+                h.bind.thumb.setImageBitmap(null); thumb(v, h.bind.thumb)
+                h.bind.root.setOnClickListener { play(items, i) }
+            } else if (h is H) {
+                h.bind.name.text = v.name
+                h.bind.count.text = dur
+                h.bind.thumb.setImageBitmap(null); thumb(v, h.bind.thumb)
+                h.bind.root.setOnClickListener { play(items, i) }
+            }
         }
     }
 }
