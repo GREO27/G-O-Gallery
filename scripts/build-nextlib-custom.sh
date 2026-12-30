@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+sudo apt-get update && sudo apt-get install -y meson ninja-build nasm pkg-config gperf
 set -euo pipefail
 rm -rf nextlib-custom
 git clone --depth 1 https://github.com/anilbeesetti/nextlib.git nextlib-custom
