@@ -106,8 +106,10 @@ class PlayerActivity : AppCompatActivity() {
         b.btnHide.setOnClickListener {
             subEnabled = !subEnabled
             b.btnHide.alpha = if (subEnabled) 1f else 0.5f
-            player?.trackSelectionParameters = player?.trackSelectionParameters?.buildUpon()
-                ?.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subEnabled)?.build()
+            player?.let { exo ->
+                exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subEnabled).build()
+            }
             b.playerView.subtitleView?.visibility = if (prefs.subUseEmbeddedStyle && subEnabled) View.VISIBLE else View.GONE
             if (!subEnabled) { b.subCustom.text = ""; b.subLoading.visibility = View.GONE }
             toast(if (subEnabled) "Subtitle on" else "Subtitle off")
