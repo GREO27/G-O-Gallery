@@ -41,7 +41,7 @@ class DoomscrollFolderActivity : AppCompatActivity() {
             menu.menu.add("Sort by")
             menu.setOnMenuItemClickListener {
                 val items = arrayOf("Date", "Name", "Size", "Duration")
-                androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Sort by")
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Sort by")
                     .setSingleChoiceItems(items, prefs.sort) { d, i ->
                         prefs.sort = i; prefs.folderSorts = ""; prefs.folderOrder = ""
                         d.dismiss(); showFolders(folders)

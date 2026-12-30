@@ -149,7 +149,7 @@ applyBars(resources.configuration)
 
     private fun toggleBars() {
         val v = if (b.topBar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        b.topBar.visibility = v; b.bottomBar.visibility = v
+        b.topBar.visibility = v; b.bottomBar.visibility = v; b.scrimTopView.visibility = v
     }
 
     private fun toggle() {
@@ -266,7 +266,7 @@ applyBars(resources.configuration)
 
     private fun speedPicker() {
         val speeds = floatArrayOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f)
-        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Speed")
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Speed")
             .setItems(speeds.map { "${it}x" }.toTypedArray()) { _, i ->
                 player?.setPlaybackSpeed(speeds[i])
                 toast("${speeds[i]}x")
@@ -281,7 +281,7 @@ applyBars(resources.configuration)
             when (it.title) {
                 "Rename" -> {
                     val input = android.widget.EditText(this).apply { setText(File(currentPath()).nameWithoutExtension) }
-                    androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Rename").setView(input)
+                    com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Rename").setView(input)
                         .setPositiveButton("OK") { _, _ ->
                             val f = File(currentPath()); val dest = File(f.parent, input.text.toString() + "." + f.extension)
                             if (f.renameTo(dest)) { paths = paths.toMutableList().also { it[index] = dest.absolutePath }; b.title.text = dest.name; toast("Renamed") } else toast("Rename failed")
@@ -303,7 +303,7 @@ applyBars(resources.configuration)
                 }
                 "Aspect ratio" -> {
                     val modes = arrayOf("Fit", "Fill", "Zoom")
-                    androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Aspect ratio")
+                    com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Aspect ratio")
                         .setItems(modes) { _, i ->
                             b.playerView.resizeMode = when (i) {
                                 1 -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL
@@ -323,7 +323,7 @@ applyBars(resources.configuration)
 
     private fun showSubtitleMenu() {
         val items = arrayOf("Pilih trek subtitle", "File subtitle", "Atur subtitle")
-        androidx.appcompat.app.AlertDialog.Builder(this)
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
             .setTitle("Subtitle")
             .setItems(items) { _, which ->
                 when (which) {
@@ -357,7 +357,7 @@ applyBars(resources.configuration)
             }
         }
         externalSub?.let { labels.add(java.io.File(it).name); actions.add { subEnabled = true; start() } }
-        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Subtitle")
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Subtitle")
             .setItems(labels.toTypedArray()) { _, i -> actions[i]() }.show()
     }
 
@@ -408,7 +408,7 @@ applyBars(resources.configuration)
                 override fun onNothingSelected(a: android.widget.AdapterView<*>?) {}
             }
         })
-        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Atur subtitle")
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Atur subtitle")
             .setView(android.widget.ScrollView(this).apply { addView(layout) })
             .setPositiveButton("OK", null).show()
     }

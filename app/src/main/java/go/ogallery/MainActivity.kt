@@ -234,7 +234,7 @@ class MainActivity : AppCompatActivity() {
                         text = "Only this folder"; isChecked = onlyThis; isEnabled = current != null
                         setOnCheckedChangeListener { _, c -> onlyThis = c }
                     })
-                    androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Sort by").setView(layout)
+                    com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Sort by").setView(layout)
                         .setSingleChoiceItems(items, folderSort(current?.path)) { d, i ->
                             if (onlyThis && current != null) setFolderSort(current!!.path, i)
                             else { prefs.sort = i; prefs.folderSorts = ""; prefs.folderOrder = "" }
@@ -246,16 +246,16 @@ class MainActivity : AppCompatActivity() {
                 }
                 "Change view type" -> {
                 val opts = arrayOf("List", "Columns")
-                androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Change view type").setItems(opts) { _, which ->
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Change view type").setItems(opts) { _, which ->
                     when (which) {
                         0 -> { prefs.viewList = true; showFolders() }
-                        else -> { val items = arrayOf("2 columns","3 columns","4 columns","5 columns","6 columns","7 columns","8 columns"); androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Columns").setSingleChoiceItems(items, prefs.columns - 2) { d, i -> prefs.columns = i + 2; prefs.viewList = false; showFolders(); d.dismiss() }.show() }
+                        else -> { val items = arrayOf("2 columns","3 columns","4 columns","5 columns","6 columns","7 columns","8 columns"); com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Columns").setSingleChoiceItems(items, prefs.columns - 2) { d, i -> prefs.columns = i + 2; prefs.viewList = false; showFolders(); d.dismiss() }.show() }
                     }
                 }.show()
             }
             "Columns" -> {
                     val items = arrayOf("2 columns", "3 columns", "4 columns", "5 columns", "6 columns", "7 columns", "8 columns")
-                    androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Change view type")
+                    com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Change view type")
                         .setSingleChoiceItems(items, prefs.columns - 2) { d, i ->
                             prefs.columns = i + 2
                             b.grid.layoutManager = GridLayoutManager(this, prefs.columns)
@@ -281,18 +281,18 @@ class MainActivity : AppCompatActivity() {
         val pad = (10 * resources.displayMetrics.density).toInt()
         fun row(label: String, click: () -> Unit) { layout.addView(TextView(this).apply { text = label; textSize = 16f; setPadding(0, pad, 0, pad); gravity = Gravity.CENTER_VERTICAL; setOnClickListener { click() } }) }
         fun sw(label: String, checked: Boolean, change: (Boolean) -> Unit) { layout.addView(Switch(this).apply { text = label; textSize = 16f; isChecked = checked; setPadding(0, pad, 0, pad); gravity = Gravity.CENTER_VERTICAL; setOnCheckedChangeListener { _, c -> change(c) } }) }
-        row("Theme") { androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Theme").setSingleChoiceItems(arrayOf("System","Light","Dark"), prefs.theme) { d, j -> prefs.theme = j; androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(when(j){1->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO;2->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES;else->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM}); d.dismiss() }.show() }
-        row("Home screen") { androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Home screen").setSingleChoiceItems(arrayOf("Folders","All media"), if (prefs.homeAll) 1 else 0) { d, j -> prefs.homeAll = j == 1; d.dismiss(); load() }.show() }
-        row("Double tap seek") { androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Double tap seek").setSingleChoiceItems(arrayOf("5","10","15","30","60"), 0) { d, j -> prefs.tapSeconds = listOf(5,10,15,30,60)[j]; d.dismiss() }.show() }
+        row("Theme") { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Theme").setSingleChoiceItems(arrayOf("System","Light","Dark"), prefs.theme) { d, j -> prefs.theme = j; androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(when(j){1->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO;2->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES;else->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM}); d.dismiss() }.show() }
+        row("Home screen") { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Home screen").setSingleChoiceItems(arrayOf("Folders","All media"), if (prefs.homeAll) 1 else 0) { d, j -> prefs.homeAll = j == 1; d.dismiss(); load() }.show() }
+        row("Double tap seek") { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Double tap seek").setSingleChoiceItems(arrayOf("5","10","15","30","60"), 0) { d, j -> prefs.tapSeconds = listOf(5,10,15,30,60)[j]; d.dismiss() }.show() }
         sw("Immersive view", prefs.immersive) { prefs.immersive = it }
         sw("Background play", prefs.backgroundPlay) { prefs.backgroundPlay = it }
         sw("Hide fade effect", prefs.hideFade) { prefs.hideFade = it }
         sw("Hold sides for 2x", prefs.holdSpeed) { prefs.holdSpeed = it }
         sw("Tap sides for next/prev", prefs.tapSide) { prefs.tapSide = it }
         sw("Swipe down to refresh", prefs.swipeRefresh) { prefs.swipeRefresh = it }
-        row("Default sort") { androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Default sort").setSingleChoiceItems(arrayOf("Date","Name","Size","Duration"), prefs.sort) { d, i -> prefs.sort = i; prefs.folderSorts = ""; prefs.folderOrder = ""; d.dismiss(); load() }.show() }
+        row("Default sort") { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Default sort").setSingleChoiceItems(arrayOf("Date","Name","Size","Duration"), prefs.sort) { d, i -> prefs.sort = i; prefs.folderSorts = ""; prefs.folderOrder = ""; d.dismiss(); load() }.show() }
         row("Refresh files") { load() }
-        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Settings").setView(ScrollView(this).apply { addView(layout) }).setPositiveButton("Oke", null).show()
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Settings").setView(ScrollView(this).apply { addView(layout) }).setPositiveButton("Oke", null).show()
     }
     private fun showAbout() {
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 32, 48, 16) }
@@ -317,7 +317,7 @@ class MainActivity : AppCompatActivity() {
                 startActivity(Intent.createChooser(send, "Export log"))
             }
         })
-        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("About")
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("About")
             .setView(ScrollView(this).apply { addView(layout) })
             .setPositiveButton(android.R.string.ok, null).show()
     }
@@ -402,7 +402,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun confirmDelete(v: Video) {
-        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Delete video?").setMessage(v.name)
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Delete video?").setMessage(v.name)
             .setPositiveButton("Delete") { _, _ ->
                 if (Build.VERSION.SDK_INT >= 30) {
                     pool.execute {
