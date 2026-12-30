@@ -3,6 +3,10 @@ set -euo pipefail
 rm -rf nextlib-custom
 git clone --depth 1 https://github.com/anilbeesetti/nextlib.git nextlib-custom
 cd nextlib-custom
+NDK_VERSION=$(sed -n 's/^ndk = "\(.*\)"/\1/p' gradle/libs.versions.toml)
+CMAKE_VERSION=$(sed -n 's/^cmake = "\(.*\)"/\1/p' gradle/libs.versions.toml)
+yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION"
 sed -i 's/ENABLED_DECODERS="/ENABLED_DECODERS="h263 msmpeg4v3 /' ffmpeg/setup.sh
 sed -i 's/ANDROID_ABIS="x86 x86_64 armeabi-v7a arm64-v8a"/ANDROID_ABIS="arm64-v8a"/' ffmpeg/setup.sh
 sed -i 's/abiFilters += listOf("x86", "x86_64", "armeabi-v7a", "arm64-v8a")/abiFilters += listOf("arm64-v8a")/' media3ext/build.gradle.kts
