@@ -19,7 +19,6 @@ t=p.read_text()
 t=t.replace('case MimeTypes.VIDEO_MP4V -> "mpeg4";','case MimeTypes.VIDEO_MP4V -> "mpeg4";\n      case MimeTypes.VIDEO_H263 -> "h263";')
 p.write_text(t)
 PY
-    }','fun wrap(parser: SubtitleParser): SubtitleParser = parser',pathlib.Path(f).read_text(),flags=re.S)) for f in pathlib.Path('.').rglob('SidecarCueTimeline.kt')]"
 python3 <<'PYEOF'
 import pathlib,re
 for f in pathlib.Path('.').rglob('SidecarCueTimeline.kt'):
