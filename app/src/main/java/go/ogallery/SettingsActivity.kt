@@ -14,9 +14,9 @@ class SettingsActivity : AppCompatActivity() {
         fun section(t: String) = TextView(this).apply { text = t; textSize = 17f; setPadding(dp(16), dp(24), dp(16), dp(12)); ; typeface = android.graphics.Typeface.DEFAULT_BOLD }
         fun row(label: String, value: String, click: (() -> Unit)? = null): View {
             val box = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(10), dp(16), dp(10))
+                orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(5), dp(16), dp(5))
                 minimumHeight = dp(56)
-                if (click != null) { isClickable = true; setBackgroundResource(android.R.drawable.list_selector_background); setOnClickListener { click() } }
+                if (click != null) { isClickable = true; setBackgroundResource(android.R.attr.selectableItemBackground.let { a -> val tv = android.util.TypedValue(); theme.resolveAttribute(a, tv, true); tv.resourceId }); setOnClickListener { click() } }
             }
             box.addView(TextView(this).apply { text = label; textSize = 16f })
             box.addView(TextView(this).apply { text = value; textSize = 13f; alpha = 0.7f })
@@ -26,7 +26,7 @@ class SettingsActivity : AppCompatActivity() {
             androidx.appcompat.app.AlertDialog.Builder(this).setTitle(label)
                 .setSingleChoiceItems(items, current) { d, i -> onPick(i); d.dismiss(); recreate() }.show()
         }
-        layout.addView(LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; addView(TextView(this@SettingsActivity).apply { text = "←"; textSize = 24f; setPadding(dp(8),dp(8),dp(16),dp(8)); setOnClickListener { finish() } }); addView(title("Settings")) })
+        layout.addView(LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; addView(android.widget.ImageButton(this@SettingsActivity).apply { setImageResource(R.drawable.ic_back); background = null; setPadding(dp(12),dp(12),dp(12),dp(12)); setOnClickListener { finish() } }); addView(title("Settings")) })
         layout.addView(section("General"))
         layout.addView(row("Theme", arrayOf("System", "Light", "Dark")[prefs.theme]) {
             picker("Theme", arrayOf("System", "Light", "Dark"), prefs.theme) { i ->

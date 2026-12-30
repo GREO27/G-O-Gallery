@@ -61,11 +61,11 @@ applyBars(resources.configuration)
         b.btnBack.setOnClickListener { finish() }
         b.playerView.setOnTouchListener { v, e ->
             if (prefs.holdSpeed && e.action == android.view.MotionEvent.ACTION_DOWN && (e.x < v.width * 0.25f || e.x > v.width * 0.75f)) {
-                handler.postDelayed({ player?.setPlaybackSpeed(2f); toast("2x") }, 400)
+                handler.postDelayed({ player?.setPlaybackSpeed(2f); b.seekToast.text = "2x"; b.seekToast.visibility = View.VISIBLE }, 400)
             }
             if (e.action == android.view.MotionEvent.ACTION_UP || e.action == android.view.MotionEvent.ACTION_CANCEL) {
                 handler.removeCallbacksAndMessages(null); handler.post(progressRunnable)
-                if (player?.playbackParameters?.speed == 2f) player?.setPlaybackSpeed(1f)
+                if (player?.playbackParameters?.speed == 2f) { player?.setPlaybackSpeed(1f); b.seekToast.visibility = View.GONE }
             }
             if (e.action == android.view.MotionEvent.ACTION_UP) {
                 val now = System.currentTimeMillis()
@@ -260,10 +260,18 @@ applyBars(resources.configuration)
 
     private fun showMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
-        listOf("Rename", "Copy to", "Move to", "Create shortcut", "Open with", "Speed", "Aspect ratio",
+        listOf("Rename", "Speed", "Aspect ratio",
             "Change orientation", "Slideshow", "Settings").forEach { menu.menu.add(it) }
         menu.setOnMenuItemClickListener {
             when (it.title) {
+                "Rename" -> {
+                    val input = android.widget.EditText(this).apply { setText(File(currentPath()).nameWithoutExtension) }
+                    androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Rename").setView(input)
+                        .setPositiveButton("OK") { _, _ ->
+                            val f = File(currentPath()); val dest = File(f.parent, input.text.toString() + "." + f.extension)
+                            if (f.renameTo(dest)) { paths = paths.toMutableList().also { it[index] = dest.absolutePath }; b.title.text = dest.name; toast("Renamed") } else toast("Rename failed")
+                        }.setNegativeButton("Cancel", null).show()
+                }
                 "Speed" -> speedPicker()
                 "Settings" -> startActivity(Intent(this, SettingsActivity::class.java))
                 "Change orientation" -> {
