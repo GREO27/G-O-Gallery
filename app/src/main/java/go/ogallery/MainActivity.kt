@@ -152,7 +152,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
-        menu.menu.add("Sort by"); menu.menu.add("Change view type"); menu.menu.add("About")
+        menu.menu.add("Sort by"); menu.menu.add("Change view type"); menu.menu.add("Settings"); menu.menu.add("About")
         menu.setOnMenuItemClickListener {
             when (it.title) {
                 "Sort by" -> {
@@ -178,6 +178,7 @@ class MainActivity : AppCompatActivity() {
                             d.dismiss()
                         }.show()
                 }
+                "Settings" -> showSettings()
                 "About" -> showAbout()
             }
             true
@@ -185,6 +186,20 @@ class MainActivity : AppCompatActivity() {
         menu.show()
     }
 
+    private fun showSettings() {
+        val items = arrayOf("Theme", "Home screen", "Double tap seek", "Immersive view", "Background play", "Hide fade effect", "Hold sides for 2x")
+        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Settings").setItems(items) { _, i ->
+            when (i) {
+                0 -> androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Theme").setSingleChoiceItems(arrayOf("System","Light","Dark"), prefs.theme) { d, j -> prefs.theme = j; d.dismiss() }.show()
+                1 -> androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Home screen").setSingleChoiceItems(arrayOf("Folders","All media"), if (prefs.homeAll) 1 else 0) { d, j -> prefs.homeAll = j == 1; d.dismiss(); load() }.show()
+                2 -> androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Double tap seek").setSingleChoiceItems(arrayOf("5","10","15","30","60"), 0) { d, j -> prefs.tapSeconds = listOf(5,10,15,30,60)[j]; d.dismiss() }.show()
+                3 -> { prefs.immersive = !prefs.immersive; showSettings() }
+                4 -> { prefs.backgroundPlay = !prefs.backgroundPlay; showSettings() }
+                5 -> { prefs.hideFade = !prefs.hideFade; showSettings() }
+                6 -> { prefs.holdSpeed = !prefs.holdSpeed; showSettings() }
+            }
+        }.setPositiveButton("Oke", null).show()
+    }
     private fun showAbout() {
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 32, 48, 16) }
         layout.addView(TextView(this).apply { text = "Version " + (try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "" }); textSize = 16f })
