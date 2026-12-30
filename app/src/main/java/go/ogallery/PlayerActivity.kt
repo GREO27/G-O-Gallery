@@ -55,8 +55,8 @@ class PlayerActivity : AppCompatActivity() {
                 val now = System.currentTimeMillis()
                 if (now - lastTap < 300) {
                     val sec = prefs.tapSeconds * 1000L
-                    if (e.x < v.width / 2) player?.seekTo(((player?.currentPosition ?: 0) - sec).coerceAtLeast(0))
-                    else player?.seekTo((player?.currentPosition ?: 0) + sec)
+                    if (e.x < v.width / 2) { player?.seekTo(((player?.currentPosition ?: 0) - sec).coerceAtLeast(0)); toast("-" + prefs.tapSeconds + "s") }
+                    else { player?.seekTo((player?.currentPosition ?: 0) + sec); toast("+" + prefs.tapSeconds + "s") }
                     lastTap = 0
                 } else lastTap = now
             }
@@ -135,10 +135,7 @@ class PlayerActivity : AppCompatActivity() {
         }
         val exo = ExoPlayer.Builder(this)
             .setTrackSelector(trackSelector)
-            .setRenderersFactory(
-                io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory(this)
-                    .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-            )
+            .setRenderersFactory(SubtitleSupport.renderersFactory(this, "hw+") { prefs.subSync })
             .setMediaSourceFactory(sources)
             .build()
         player = exo
