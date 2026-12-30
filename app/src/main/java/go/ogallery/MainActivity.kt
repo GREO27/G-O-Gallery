@@ -44,8 +44,12 @@ class MainActivity : AppCompatActivity() {
                 MotionEvent.ACTION_DOWN -> { downY = e.y; pulled = false }
                 MotionEvent.ACTION_MOVE -> {
                     if (prefs.swipeRefresh && !b.grid.canScrollVertically(-1) && e.y - downY > 40f * resources.displayMetrics.density) {
-                        b.refreshBar.visibility = View.VISIBLE
-                        if (!pulled && e.y - downY > 120f * resources.displayMetrics.density) {
+                        if (b.refreshBar.visibility != View.VISIBLE) {
+                            b.refreshBar.visibility = View.VISIBLE
+                            b.refreshBar.alpha = 0f; b.refreshBar.translationY = -24f * resources.displayMetrics.density
+                            b.refreshBar.animate().alpha(1f).translationY(0f).setDuration(250).start()
+                        }
+                        if (!pulled && e.y - downY > b.grid.height * 0.65f) {
                             pulled = true; load()
                         }
                     }
@@ -54,6 +58,22 @@ class MainActivity : AppCompatActivity() {
             }
             false
         }
+        androidx.recyclerview.widget.ItemTouchHelper(object : androidx.recyclerview.widget.ItemTouchHelper.SimpleCallback(
+            androidx.recyclerview.widget.ItemTouchHelper.UP or androidx.recyclerview.widget.ItemTouchHelper.DOWN or
+            androidx.recyclerview.widget.ItemTouchHelper.LEFT or androidx.recyclerview.widget.ItemTouchHelper.RIGHT, 0) {
+            override fun isLongPressDragEnabled() = current == null && !allMode && b.grid.adapter is FolderAdapter
+            override fun onMove(rv: RecyclerView, vh: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder): Boolean {
+                val adapter = rv.adapter as? FolderAdapter ?: return false
+                val from = vh.bindingAdapterPosition; val to = target.bindingAdapterPosition
+                if (from < 0 || to < 0) return false
+                java.util.Collections.swap(adapter.items, from, to)
+                adapter.notifyItemMoved(from, to)
+                prefs.folderOrder = adapter.items.joinToString("\n") { it.path }
+                folders = adapter.items.toList()
+                return true
+            }
+            override fun onSwiped(vh: RecyclerView.ViewHolder, dir: Int) {}
+        }).attachToRecyclerView(b.grid)
         b.btnMenu.setOnClickListener { showMenu(it) }
         b.btnAll.setOnClickListener {
             if (allMode) { allMode = false; showFolders() }
@@ -105,7 +125,7 @@ class MainActivity : AppCompatActivity() {
         }
         pool.execute {
             val videos = queryVideos()
-            val grouped = sortFolders(videos.groupBy { it.folder }.map { (path, v) -> Folder(File(path).name, path, sortVideos(v)) })
+            val grouped = sortFolders(videos.groupBy { it.folder }.map { (path, v) -> Folder(File(path).name, path, sortVideos(v, folderSort(path))) })
             prefs.cache = videos.joinToString("\n") { it.folder + "|" + it.path }
             runOnUiThread {
                 b.refreshBar.visibility = View.GONE
@@ -133,24 +153,39 @@ class MainActivity : AppCompatActivity() {
         return list
     }
 
-    private fun sortVideos(v: List<Video>) = when (prefs.sort) {
+    private fun folderSort(path: String?): Int {
+        if (path == null) return prefs.sort
+        return prefs.folderSorts.lines().firstOrNull { it.substringBeforeLast("\t") == path }
+            ?.substringAfterLast("\t")?.toIntOrNull() ?: prefs.sort
+    }
+    private fun setFolderSort(path: String, mode: Int) {
+        val map = prefs.folderSorts.lines().filter { it.contains("\t") }
+            .associate { it.substringBeforeLast("\t") to it.substringAfterLast("\t") }.toMutableMap()
+        map[path] = mode.toString()
+        prefs.folderSorts = map.entries.joinToString("\n") { it.key + "\t" + it.value }
+    }
+    private fun sortVideos(v: List<Video>, mode: Int = prefs.sort) = when (mode) {
         1 -> v.sortedBy { it.name.lowercase() }
         2 -> v.sortedByDescending { it.size }
         3 -> v.sortedByDescending { it.duration }
         else -> v.sortedByDescending { it.date }
     }
 
-    private fun sortFolders(f: List<Folder>) = when (prefs.sort) {
+    private fun sortFolders(f: List<Folder>): List<Folder> {
+        val order = prefs.folderOrder.lines().filter { it.isNotEmpty() }
+        if (order.isNotEmpty()) return f.sortedWith(compareBy({ order.indexOf(it.path).let { i -> if (i < 0) Int.MAX_VALUE else i } }, { it.name.lowercase() }))
+        return when (prefs.sort) {
         1 -> f.sortedBy { it.name.lowercase() }
         2 -> f.sortedByDescending { folder -> folder.videos.sumOf { it.size } }
         3 -> f.sortedByDescending { folder -> folder.videos.sumOf { it.duration } }
         else -> f.sortedByDescending { folder -> folder.videos.maxOfOrNull { it.date } ?: 0 }
+        }
     }
 
     private fun filter(q: String) {
         if (current != null || allMode) return
         val f = if (q.isEmpty()) folders else folders.filter { it.name.contains(q, true) }
-        b.grid.adapter = FolderAdapter(f)
+        b.grid.adapter = FolderAdapter(f.toMutableList())
     }
 
     private fun showFolders() {
@@ -159,7 +194,7 @@ class MainActivity : AppCompatActivity() {
             else GridLayoutManager(this, prefs.columns)
         b.title.visibility = View.GONE
         b.empty.visibility = if (folders.isEmpty()) View.VISIBLE else View.GONE
-        b.grid.adapter = FolderAdapter(sortFolders(folders))
+        b.grid.adapter = FolderAdapter(sortFolders(folders).toMutableList())
         if (restore != null) b.grid.post { b.grid.layoutManager?.onRestoreInstanceState(restore) }
     }
 
@@ -167,7 +202,7 @@ class MainActivity : AppCompatActivity() {
         b.grid.layoutManager = if (prefs.viewList) androidx.recyclerview.widget.LinearLayoutManager(this) else GridLayoutManager(this, prefs.columns)
         b.title.text = title
         b.title.visibility = View.VISIBLE
-        b.grid.adapter = VideoAdapter(sortVideos(videos))
+        b.grid.adapter = VideoAdapter(sortVideos(videos, folderSort(current?.path)))
     }
 
     private fun play(videos: List<Video>, index: Int) {
@@ -184,8 +219,21 @@ class MainActivity : AppCompatActivity() {
             when (it.title) {
                 "Sort by" -> {
                     val items = arrayOf("Date", "Name", "Size", "Duration")
-                    androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Sort by")
-                        .setSingleChoiceItems(items, prefs.sort) { d, i -> prefs.sort = i; d.dismiss(); if (allMode) showVideos(folders.flatMap { it.videos }, "All videos") else if (current != null) showVideos(current!!.videos, current!!.name) else showFolders() }.show()
+                    var onlyThis = current != null
+                    val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 16, 48, 0) }
+                    layout.addView(Switch(this).apply {
+                        text = "Only this folder"; isChecked = onlyThis; isEnabled = current != null
+                        setOnCheckedChangeListener { _, c -> onlyThis = c }
+                    })
+                    androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Sort by").setView(layout)
+                        .setSingleChoiceItems(items, folderSort(current?.path)) { d, i ->
+                            if (onlyThis && current != null) setFolderSort(current!!.path, i)
+                            else { prefs.sort = i; prefs.folderSorts = "" }
+                            d.dismiss()
+                            if (allMode) showVideos(folders.flatMap { it.videos }, "All videos")
+                            else if (current != null) showVideos(current!!.videos, current!!.name)
+                            else showFolders()
+                        }.show()
                 }
                 "Change view type" -> {
                 val opts = arrayOf("List", "Columns")
@@ -227,6 +275,8 @@ class MainActivity : AppCompatActivity() {
         sw("Hold sides for 2x", prefs.holdSpeed) { prefs.holdSpeed = it }
         sw("Tap sides for next/prev", prefs.tapSide) { prefs.tapSide = it }
         sw("Swipe down to refresh", prefs.swipeRefresh) { prefs.swipeRefresh = it }
+        row("Default sort") { androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Default sort").setSingleChoiceItems(arrayOf("Date","Name","Size","Duration"), prefs.sort) { d, i -> prefs.sort = i; prefs.folderSorts = ""; d.dismiss(); load() }.show() }
+        sw("Hide folder thumbnails", prefs.hideFolderThumb) { prefs.hideFolderThumb = it; showFolders() }
         row("Refresh files") { load() }
         androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Settings").setView(ScrollView(this).apply { addView(layout) }).setPositiveButton("Oke", null).show()
     }
@@ -271,7 +321,7 @@ class MainActivity : AppCompatActivity() {
                 if (Build.VERSION.SDK_INT >= 29 && video.id > 0) {
                     contentResolver.loadThumbnail(
                         android.content.ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, video.id),
-                        android.util.Size(640, 640), null)
+                        android.util.Size(320, 320), null)
                 } else {
                     val r = MediaMetadataRetriever()
                     r.setDataSource(video.path)
@@ -284,7 +334,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    inner class FolderAdapter(val items: List<Folder>) : RecyclerView.Adapter<FolderAdapter.H>() {
+    inner class FolderAdapter(val items: MutableList<Folder>) : RecyclerView.Adapter<FolderAdapter.H>() {
         inner class H(val bind: ItemFolderBinding) : RecyclerView.ViewHolder(bind.root)
         override fun onCreateViewHolder(p: ViewGroup, t: Int): H {
             val layout = if (prefs.viewList) R.layout.item_folder_list else R.layout.item_folder
@@ -301,7 +351,7 @@ class MainActivity : AppCompatActivity() {
                 h.bind.count.text = f.videos.size.toString()
             }
             h.bind.thumb.setImageBitmap(null)
-            f.videos.firstOrNull()?.let { thumb(it, h.bind.thumb) }
+            if (!prefs.hideFolderThumb) f.videos.firstOrNull()?.let { thumb(it, h.bind.thumb) }
             h.bind.root.setOnClickListener { savedScroll = b.grid.layoutManager?.onSaveInstanceState(); current = f; showVideos(f.videos, f.name) }
         }
     }
