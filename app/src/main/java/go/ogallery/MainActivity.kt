@@ -187,18 +187,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showSettings() {
-        val items = arrayOf("Theme", "Home screen", "Double tap seek", "Immersive view: " + if (prefs.immersive) "On" else "Off", "Background play: " + if (prefs.backgroundPlay) "On" else "Off", "Hide fade effect: " + if (prefs.hideFade) "On" else "Off", "Hold sides for 2x: " + if (prefs.holdSpeed) "On" else "Off")
-        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Settings").setItems(items) { _, i ->
-            when (i) {
-                0 -> androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Theme").setSingleChoiceItems(arrayOf("System","Light","Dark"), prefs.theme) { d, j -> prefs.theme = j; androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(when(j){1->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO;2->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES;else->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM}); d.dismiss() }.show()
-                1 -> androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Home screen").setSingleChoiceItems(arrayOf("Folders","All media"), if (prefs.homeAll) 1 else 0) { d, j -> prefs.homeAll = j == 1; d.dismiss(); load() }.show()
-                2 -> androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Double tap seek").setSingleChoiceItems(arrayOf("5","10","15","30","60"), 0) { d, j -> prefs.tapSeconds = listOf(5,10,15,30,60)[j]; d.dismiss() }.show()
-                3 -> { prefs.immersive = !prefs.immersive; showSettings() }
-                4 -> { prefs.backgroundPlay = !prefs.backgroundPlay; showSettings() }
-                5 -> { prefs.hideFade = !prefs.hideFade; showSettings() }
-                6 -> { prefs.holdSpeed = !prefs.holdSpeed; showSettings() }
-            }
-        }.setPositiveButton("Oke", null).show()
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 32, 48, 16) }
+        fun row(label: String, click: () -> Unit) { layout.addView(TextView(this).apply { text = label; textSize = 16f; setPadding(0, 24, 0, 24); setOnClickListener { click() } }) }
+        fun sw(label: String, checked: Boolean, change: (Boolean) -> Unit) { layout.addView(Switch(this).apply { text = label; isChecked = checked; setPadding(0, 16, 0, 16); setOnCheckedChangeListener { _, c -> change(c) } }) }
+        row("Theme") { androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Theme").setSingleChoiceItems(arrayOf("System","Light","Dark"), prefs.theme) { d, j -> prefs.theme = j; androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(when(j){1->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO;2->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES;else->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM}); d.dismiss() }.show() }
+        row("Home screen") { androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Home screen").setSingleChoiceItems(arrayOf("Folders","All media"), if (prefs.homeAll) 1 else 0) { d, j -> prefs.homeAll = j == 1; d.dismiss(); load() }.show() }
+        row("Double tap seek") { androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Double tap seek").setSingleChoiceItems(arrayOf("5","10","15","30","60"), 0) { d, j -> prefs.tapSeconds = listOf(5,10,15,30,60)[j]; d.dismiss() }.show() }
+        sw("Immersive view", prefs.immersive) { prefs.immersive = it }
+        sw("Background play", prefs.backgroundPlay) { prefs.backgroundPlay = it }
+        sw("Hide fade effect", prefs.hideFade) { prefs.hideFade = it }
+        sw("Hold sides for 2x", prefs.holdSpeed) { prefs.holdSpeed = it }
+        row("Refresh files") { load() }
+        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Settings").setView(ScrollView(this).apply { addView(layout) }).setPositiveButton("Oke", null).show()
     }
     private fun showAbout() {
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 32, 48, 16) }
