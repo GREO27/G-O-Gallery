@@ -166,7 +166,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     }
     private fun speedPicker() {
         val values = floatArrayOf(0.5f,0.75f,1f,1.25f,1.5f,2f)
-        MaterialAlertDialogBuilder(this).setTitle("Speed").setSingleChoiceItems(values.map { "${it}x" }.toTypedArray(), values.indexOf(speed)) { d, i ->
+        MaterialAlertDialogBuilder(this).setTitle("Speed").setSingleChoiceItems(values.map { "${it}x" }.toTypedArray(), values.toList().indexOf(speed)) { d, i ->
             speed = values[i]; mpv?.setPropertyDouble("speed", speed.toDouble()); d.dismiss()
         }.show()
     }
