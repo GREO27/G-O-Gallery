@@ -152,7 +152,9 @@ class PlayerActivity : AppCompatActivity() {
                 f.extension.lowercase() in listOf("vtt","srt","ass","ssa","ttml") &&
                 f.nameWithoutExtension.startsWith(File(path).nameWithoutExtension)
             }
-        subFile?.let { sub ->
+        subFile?.let { found ->
+            val sub = File(cacheDir, found.name)
+            runCatching { found.copyTo(sub, overwrite = true) }
             val mime = when (sub.extension.lowercase()) {
                 "vtt" -> MimeTypes.TEXT_VTT
                 "ass", "ssa" -> MimeTypes.TEXT_SSA
@@ -179,16 +181,10 @@ class PlayerActivity : AppCompatActivity() {
         })
         exo.addListener(object : Player.Listener {
             override fun onCues(cueGroup: CueGroup) {
-                val sv = b.playerView.subtitleView ?: return
-                if (!subOn) { sv.setCues(emptyList()); return }
-                sv.setCues(cueGroup.cues.map { cue ->
-                    cue.buildUpon()
-                        .setTextAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
-                        .setPosition(0.5f)
-                        .setPositionAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_MIDDLE)
-                        .setSize((0.5f + prefs.subBgSize / 80f).coerceAtMost(1f))
-                        .build()
-                })
+                val text = cueGroup.cues.mapNotNull { it.text }.joinToString("
+")
+                b.subText.text = text
+                b.subText.visibility = if (!subOn || text.isEmpty()) View.GONE else View.VISIBLE
                 applySubStyle()
             }
         })
@@ -304,27 +300,36 @@ class PlayerActivity : AppCompatActivity() {
         slider("Bold size", 0, 3, prefs.subBoldSize) { prefs.subBoldSize = it }
         slider("Height", 0, 40, prefs.subBottom) { prefs.subBottom = it }
         slider("Background size", 0, 40, prefs.subBgSize) { prefs.subBgSize = it }
+        slider("Outline size", 0, 10, prefs.subOutlineSize) { prefs.subOutlineSize = it }
         slider("Background opacity", 0, 100, prefs.subBgOpacity) { prefs.subBgOpacity = it }
         val pick = android.widget.Button(this).apply {
             text = "Choose external subtitle"; setOnClickListener { pickSubtitle() }
         }
         layout.addView(pick)
+        layout.addView(android.widget.Button(this).apply {
+            text = "Embedded subtitle"
+            setOnClickListener {
+                manualSub = null; subOn = true; start()
+                toast("Embedded subtitle")
+            }
+        })
         androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Subtitle")
             .setView(android.widget.ScrollView(this).apply { addView(layout) })
             .setPositiveButton("OK", null).show()
     }
 
     private fun applySubStyle() {
-        val sv = b.playerView.subtitleView ?: return
-        sv.setApplyEmbeddedStyles(false)
-        sv.setApplyEmbeddedFontSizes(false)
-        sv.setFractionalTextSize(prefs.subSize / 300f)
-        sv.setBottomPaddingFraction(prefs.subBottom / 100f)
-        val alpha = prefs.subBgOpacity * 255 / 100
-        sv.setStyle(androidx.media3.ui.CaptionStyleCompat(
-            Color.WHITE, Color.argb(alpha, 0, 0, 0), Color.TRANSPARENT,
-            androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_NONE, Color.BLACK,
-            if (android.os.Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.DEFAULT, 400 + prefs.subBoldSize * 100, false) else Typeface.DEFAULT_BOLD
-        ))
+        b.playerView.subtitleView?.visibility = View.GONE
+        val pad = prefs.subBgSize * 2
+        b.subText.setPadding(pad, pad / 2, pad, pad / 2)
+        b.subText.textSize = prefs.subSize.toFloat()
+        b.subText.setBackgroundColor(Color.argb(prefs.subBgOpacity * 255 / 100, 0, 0, 0))
+        b.subText.typeface = if (android.os.Build.VERSION.SDK_INT >= 28)
+            Typeface.create(Typeface.DEFAULT, 400 + prefs.subBoldSize * 100, false) else Typeface.DEFAULT_BOLD
+        b.subText.setShadowLayer(prefs.subOutlineSize.toFloat(), 0f, 0f, Color.BLACK)
+        (b.subText.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let {
+            it.bottomMargin = 120 + prefs.subBottom * 4
+            b.subText.layoutParams = it
+        }
     }
 }
