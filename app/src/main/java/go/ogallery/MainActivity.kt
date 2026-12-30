@@ -38,6 +38,18 @@ class MainActivity : AppCompatActivity() {
         setContentView(b.root)
         prefs = Prefs(this)
         b.grid.layoutManager = GridLayoutManager(this, prefs.columns)
+        var downY = 0f; var pulled = false
+        b.grid.setOnTouchListener { _, e ->
+            when (e.action) {
+                MotionEvent.ACTION_DOWN -> { downY = e.y; pulled = false }
+                MotionEvent.ACTION_MOVE -> {
+                    if (prefs.swipeRefresh && !pulled && !b.grid.canScrollVertically(-1) && e.y - downY > 120f * resources.displayMetrics.density) {
+                        pulled = true; load(); Toast.makeText(this, "Refreshing", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            false
+        }
         b.btnMenu.setOnClickListener { showMenu(it) }
         b.btnAll.setOnClickListener {
             if (allMode) { allMode = false; showFolders() }
@@ -69,7 +81,7 @@ class MainActivity : AppCompatActivity() {
         // cache first for instant open
         val cached = prefs.cache
         if (cached.isNotEmpty()) {
-            folders = cached.lines().filter { it.contains("|") }.groupBy { it.substringBeforeLast("|") }
+            folders = cached.lines().filter { it.contains("|") && File(it.substringAfterLast("|")).exists() }.groupBy { it.substringBeforeLast("|") }
                 .map { (folder, lines) ->
                     Folder(File(folder).name, folder, lines.map {
                         val parts = it.split("|")
@@ -99,6 +111,7 @@ class MainActivity : AppCompatActivity() {
             MediaStore.Video.Media.DATE_MODIFIED + " DESC")?.use { c ->
             while (c.moveToNext()) {
                 val path = c.getString(0) ?: continue
+                if (!File(path).exists()) continue
                 list.add(Video(path, c.getString(1) ?: File(path).name, File(path).parent ?: "",
                     c.getLong(3), c.getLong(4), c.getLong(5), c.getLong(2)))
             }
@@ -188,8 +201,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun showSettings() {
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 32, 48, 16) }
-        fun row(label: String, click: () -> Unit) { layout.addView(TextView(this).apply { text = label; textSize = 16f; setPadding(0, 16, 0, 16); minimumHeight = 144; setOnClickListener { click() } }) }
-        fun sw(label: String, checked: Boolean, change: (Boolean) -> Unit) { layout.addView(Switch(this).apply { text = label; isChecked = checked; setPadding(0, 16, 0, 16); minimumHeight = 144; setOnCheckedChangeListener { _, c -> change(c) } }) }
+        val pad = (10 * resources.displayMetrics.density).toInt()
+        fun row(label: String, click: () -> Unit) { layout.addView(TextView(this).apply { text = label; textSize = 16f; setPadding(0, pad, 0, pad); gravity = Gravity.CENTER_VERTICAL; setOnClickListener { click() } }) }
+        fun sw(label: String, checked: Boolean, change: (Boolean) -> Unit) { layout.addView(Switch(this).apply { text = label; textSize = 16f; isChecked = checked; setPadding(0, pad, 0, pad); gravity = Gravity.CENTER_VERTICAL; setOnCheckedChangeListener { _, c -> change(c) } }) }
         row("Theme") { androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Theme").setSingleChoiceItems(arrayOf("System","Light","Dark"), prefs.theme) { d, j -> prefs.theme = j; androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(when(j){1->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO;2->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES;else->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM}); d.dismiss() }.show() }
         row("Home screen") { androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Home screen").setSingleChoiceItems(arrayOf("Folders","All media"), if (prefs.homeAll) 1 else 0) { d, j -> prefs.homeAll = j == 1; d.dismiss(); load() }.show() }
         row("Double tap seek") { androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Double tap seek").setSingleChoiceItems(arrayOf("5","10","15","30","60"), 0) { d, j -> prefs.tapSeconds = listOf(5,10,15,30,60)[j]; d.dismiss() }.show() }
@@ -197,6 +211,8 @@ class MainActivity : AppCompatActivity() {
         sw("Background play", prefs.backgroundPlay) { prefs.backgroundPlay = it }
         sw("Hide fade effect", prefs.hideFade) { prefs.hideFade = it }
         sw("Hold sides for 2x", prefs.holdSpeed) { prefs.holdSpeed = it }
+        sw("Tap sides for next/prev", prefs.tapSide) { prefs.tapSide = it }
+        sw("Swipe down to refresh", prefs.swipeRefresh) { prefs.swipeRefresh = it }
         row("Refresh files") { load() }
         androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Settings").setView(ScrollView(this).apply { addView(layout) }).setPositiveButton("Oke", null).show()
     }
@@ -230,6 +246,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun thumb(video: Video, iv: ImageView) {
         iv.tag = video.path
+        iv.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, 12f * resources.displayMetrics.density)
+            }
+        }
+        iv.clipToOutline = true
         pool.execute {
             val bmp: Bitmap? = try {
                 if (Build.VERSION.SDK_INT >= 29 && video.id > 0) {
@@ -290,12 +312,25 @@ class MainActivity : AppCompatActivity() {
                 h.bind.meta.text = "%.1f MB  •  %s".format(mb, date)
                 h.bind.thumb.setImageBitmap(null); thumb(v, h.bind.thumb)
                 h.bind.root.setOnClickListener { play(items, i) }
+                h.bind.root.setOnLongClickListener { confirmDelete(v); true }
             } else if (h is H) {
                 h.bind.name.text = v.name
                 h.bind.count.text = dur
                 h.bind.thumb.setImageBitmap(null); thumb(v, h.bind.thumb)
                 h.bind.root.setOnClickListener { play(items, i) }
+                h.bind.root.setOnLongClickListener { confirmDelete(v); true }
             }
         }
+    }
+
+    private fun confirmDelete(v: Video) {
+        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Delete video?").setMessage(v.name)
+            .setPositiveButton("Delete") { _, _ ->
+                pool.execute {
+                    val ok = try { File(v.path).delete() } catch (_: Exception) { false }
+                    try { contentResolver.delete(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, MediaStore.Video.Media.DATA + "=?", arrayOf(v.path)) } catch (_: Exception) {}
+                    runOnUiThread { Toast.makeText(this, if (ok) "Deleted" else "Delete failed", Toast.LENGTH_SHORT).show(); load() }
+                }
+            }.setNegativeButton("Cancel", null).show()
     }
 }
