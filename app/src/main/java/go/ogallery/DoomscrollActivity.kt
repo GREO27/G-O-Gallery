@@ -24,6 +24,9 @@ class DoomscrollActivity : AppCompatActivity() {
     private lateinit var b: ActivityDoomscrollBinding
     private var paths: List<String> = emptyList()
     private var player: ExoPlayer? = null
+    private var preloadPlayer: ExoPlayer? = null
+    private var preloadPos = -1
+    private var muted = false
     private var currentPos = 0
     private var attachedView: PlayerView? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -64,6 +67,7 @@ class DoomscrollActivity : AppCompatActivity() {
         PagerSnapHelper().attachToRecyclerView(b.pager)
         b.pager.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                if (newState == RecyclerView.SCROLL_STATE_DRAGGING) attachedView?.alpha = 0f
                 if (newState == RecyclerView.SCROLL_STATE_IDLE) {
                     val pos = layoutManager.findFirstVisibleItemPosition()
                     if (pos >= 0 && pos != currentPos) playAt(pos)
@@ -84,8 +88,9 @@ class DoomscrollActivity : AppCompatActivity() {
         }
         b.btnMute.setOnClickListener {
             val p = player ?: return@setOnClickListener
-            p.volume = if (p.volume > 0f) 0f else 1f
-            b.btnMute.setImageResource(if (p.volume > 0f) R.drawable.ic_volume else R.drawable.ic_volume_off)
+            muted = !muted
+            p.volume = if (muted) 0f else 1f
+            b.btnMute.setImageResource(if (muted) R.drawable.ic_volume_off else R.drawable.ic_volume)
         }
         b.seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -100,30 +105,61 @@ class DoomscrollActivity : AppCompatActivity() {
         handler.post(progressRunnable)
     }
 
-    private fun createPlayer() {
+    private fun makePlayer(): ExoPlayer {
         val dataSources = androidx.media3.datasource.DefaultDataSource.Factory(this)
         val sources = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
             this, io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegSubtitleExtractorsFactory()
         ).setDataSourceFactory(dataSources)
-        player = ExoPlayer.Builder(this)
+        val created = ExoPlayer.Builder(this)
             .setRenderersFactory(SubtitleSupport.renderersFactory(this, "hw+") { 0 })
             .setMediaSourceFactory(sources)
             .build()
-        player?.repeatMode = Player.REPEAT_MODE_ONE
-        player?.addListener(object : Player.Listener {
+        created.repeatMode = Player.REPEAT_MODE_ONE
+        created.addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() {
-                attachedView?.alpha = 1f
-                attachedView?.visibility = android.view.View.VISIBLE
+                if (created == player) {
+                    attachedView?.alpha = 1f
+                    attachedView?.visibility = android.view.View.VISIBLE
+                }
             }
         })
+        return created
+    }
+
+    private fun createPlayer() {
+        player = makePlayer()
+    }
+
+    private fun preloadNext(pos: Int) {
+        if (pos !in paths.indices || preloadPos == pos) return
+        preloadPlayer?.release()
+        preloadPlayer = makePlayer()
+        preloadPos = pos
+        preloadPlayer?.volume = 0f
+        preloadPlayer?.setMediaItem(MediaItem.fromUri(Uri.fromFile(File(paths[pos]))))
+        preloadPlayer?.repeatMode = Player.REPEAT_MODE_ONE
+        preloadPlayer?.prepare()
+        preloadPlayer?.pause()
     }
 
     private fun playAt(pos: Int) {
         if (pos !in paths.indices) return
         currentPos = pos
         val holder = b.pager.findViewHolderForAdapterPosition(pos) as? VideoAdapter.H ?: return
+        val usePreloaded = preloadPlayer != null && preloadPos == pos
         attachedView?.alpha = 0f
         attachedView?.player = null
+        if (usePreloaded) {
+            val old = player
+            player = preloadPlayer
+            preloadPlayer = null
+            preloadPos = -1
+            old?.release()
+        } else {
+            preloadPlayer?.release()
+            preloadPlayer = null
+            preloadPos = -1
+        }
         attachedView = holder.bind.playerView
         holder.bind.playerView.alpha = 0f
         holder.bind.playerView.visibility = android.view.View.VISIBLE
@@ -131,10 +167,16 @@ class DoomscrollActivity : AppCompatActivity() {
         b.title.text = File(paths[pos]).name
         b.seek.progress = 0
         b.time.text = "00:00 / 00:00"
-        player?.setMediaItem(MediaItem.fromUri(Uri.fromFile(File(paths[pos]))))
-        player?.repeatMode = Player.REPEAT_MODE_ONE
-        player?.prepare()
+        player?.volume = if (muted) 0f else 1f
+        if (usePreloaded) {
+            player?.seekTo(0)
+        } else {
+            player?.setMediaItem(MediaItem.fromUri(Uri.fromFile(File(paths[pos]))))
+            player?.repeatMode = Player.REPEAT_MODE_ONE
+            player?.prepare()
+        }
         player?.play()
+        preloadNext(pos + 1)
         b.btnPlayPause.setImageResource(R.drawable.ic_pause)
     }
 
@@ -155,6 +197,8 @@ class DoomscrollActivity : AppCompatActivity() {
         attachedView?.player = null
         player?.release()
         player = null
+        preloadPlayer?.release()
+        preloadPlayer = null
         super.onDestroy()
     }
 
