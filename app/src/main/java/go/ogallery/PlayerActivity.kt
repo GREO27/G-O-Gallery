@@ -54,6 +54,11 @@ class PlayerActivity : AppCompatActivity() {
             }
         }
         setContentView(b.root)
+        if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
+            val d = resources.displayMetrics.density
+            b.topBar.translationY = -16f * d
+            b.bottomBar.translationY = 16f * d
+        }
         if (prefs.hideFade) { b.topBar.background = null; b.bottomBar.background = null }
         paths = intent.getStringArrayListExtra("paths") ?: intent.data?.let { listOf(it.toString()) } ?: emptyList()
         index = intent.getIntExtra("index", 0)
