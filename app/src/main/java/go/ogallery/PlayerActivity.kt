@@ -19,6 +19,7 @@ import java.io.File
 class PlayerActivity : AppCompatActivity() {
     private lateinit var b: ActivityPlayerBinding
     private lateinit var prefs: Prefs
+    private var manualSub: String? = null
     private var player: ExoPlayer? = null
     private var paths: List<String> = emptyList()
     private var index = 0
@@ -79,7 +80,7 @@ class PlayerActivity : AppCompatActivity() {
             if (repeatMode < 0) repeatMode = prefs.repeatDefault
         applyRepeat()
         }
-        b.btnHide.setOnClickListener { toggleControls() }
+        b.btnHide.setOnClickListener { pickSubtitle() }
         b.playerView.setOnClickListener { toggleBars() }
         b.seek.setLabelFormatter { value -> fmt(value.toLong()) }
         b.seek.addOnChangeListener { _, value, fromUser ->
@@ -130,7 +131,7 @@ class PlayerActivity : AppCompatActivity() {
         val sources = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(this)
             .setDataSourceFactory(dataSources)
         val trackSelector = androidx.media3.exoplayer.trackselection.DefaultTrackSelector(this).apply {
-            setParameters(buildUponParameters().setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true))
+            setParameters(buildUponParameters().setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, false))
         }
         val exo = ExoPlayer.Builder(this)
             .setTrackSelector(trackSelector)
@@ -138,8 +139,24 @@ class PlayerActivity : AppCompatActivity() {
             .build()
         player = exo
         b.playerView.player = exo
-        b.playerView.subtitleView?.visibility = View.GONE
+        b.playerView.subtitleView?.visibility = View.VISIBLE
         val builder = MediaItem.Builder().setUri(Uri.fromFile(File(path)))
+        val subFile = manualSub?.let { File(it) }?.takeIf { it.exists() }
+            ?: listOf("vtt","srt","ass","ssa","ttml").map { ext ->
+                File(File(path).parentFile, File(path).nameWithoutExtension + "." + ext)
+            }.firstOrNull { it.exists() }
+        subFile?.let { sub ->
+            val mime = when (sub.extension.lowercase()) {
+                "vtt" -> MimeTypes.TEXT_VTT
+                "ass", "ssa" -> MimeTypes.TEXT_SSA
+                "ttml" -> MimeTypes.APPLICATION_TTML
+                else -> MimeTypes.APPLICATION_SUBRIP
+            }
+            builder.setSubtitleConfigurations(listOf(
+                MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(sub))
+                    .setMimeType(mime).setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()
+            ))
+        }
         exo.setMediaItem(builder.build())
         exo.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
@@ -195,10 +212,9 @@ class PlayerActivity : AppCompatActivity() {
     private fun showMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
         listOf("Rename", "Copy to", "Move to", "Create shortcut", "Open with", "Set as",
-            "Change orientation", "Slideshow", "Decoder", "Settings").forEach { menu.menu.add(it) }
+            "Change orientation", "Slideshow", "Settings").forEach { menu.menu.add(it) }
         menu.setOnMenuItemClickListener {
             when (it.title) {
-                "Decoder" -> showDecoderPicker()
                 "Settings" -> startActivity(Intent(this, SettingsActivity::class.java))
                 "Change orientation" -> {
                     requestedOrientation = if (resources.configuration.orientation ==
@@ -221,12 +237,26 @@ class PlayerActivity : AppCompatActivity() {
         menu.show()
     }
 
-    private fun showDecoderPicker() {
-        val items = arrayOf("HW", "HW+", "SW", "SW+")
-        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Decoder")
-            .setSingleChoiceItems(items, prefs.decoderMode) { d, i ->
-                prefs.decoderMode = i; d.dismiss(); start()
-            }.show()
+
+    private fun pickSubtitle() {
+        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(android.content.Intent.CATEGORY_OPENABLE); type = "*/*"
+        }
+        startActivityForResult(intent, 4101)
     }
 
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 4101 || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        val name = contentResolver.query(uri, null, null, null, null)?.use { c ->
+            val i = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+            if (c.moveToFirst() && i >= 0) c.getString(i) else null
+        } ?: "subtitle.srt"
+        val out = File(cacheDir, name)
+        contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } }
+        manualSub = out.absolutePath
+        toast("Subtitle: $name")
+        start()
+    }
 }
