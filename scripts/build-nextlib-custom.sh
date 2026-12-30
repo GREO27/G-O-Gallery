@@ -11,7 +11,7 @@ yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 
 sed -i 's/ENABLED_DECODERS="/ENABLED_DECODERS="h263 msmpeg4v3 /' ffmpeg/setup.sh
 sed -i 's/ANDROID_ABIS="x86 x86_64 armeabi-v7a arm64-v8a"/ANDROID_ABIS="arm64-v8a"/' ffmpeg/setup.sh
 sed -i 's/abiFilters += listOf("x86", "x86_64", "armeabi-v7a", "arm64-v8a")/abiFilters += listOf("arm64-v8a")/' media3ext/build.gradle.kts
-sed -i 's/androidCompileSdk = "37"/androidCompileSdk = "36"/' gradle/libs.versions.toml
+sed -i 's/androidCompileSdk = "37"/androidCompileSdk = "36"/; s/1.12.0-rc02/1.11.1/g' gradle/libs.versions.toml
 python3 - <<'PY'
 import pathlib
 p=pathlib.Path('media3ext/src/main/java/io/github/anilbeesetti/nextlib/media3ext/ffdecoder/FfmpegLibrary.java')
