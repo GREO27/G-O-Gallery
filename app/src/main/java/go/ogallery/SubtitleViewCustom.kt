@@ -5,13 +5,17 @@ import android.util.AttributeSet
 import android.view.View
 class SubtitleViewCustom @JvmOverloads constructor(c: Context, a: AttributeSet? = null) : View(c, a) {
     var text: String = ""; var textSizeSp = 18f; var color = Color.WHITE
-    var outlineSize = 2; var bgSize = 8; var bgOpacity = 50; var bold = true; var bottomPercent = 8; var fontFile: String? = null
+    var outlineSize = 2; var bgSize = 8; var bgOpacity = 50; var bold = true; var bottomPercent = 8
+    var fontFile: String? = null
+        set(value) { field = value; cachedTypeface = value?.let { try { Typeface.createFromFile(it) } catch (_: Exception) { null } } }
+    private var cachedTypeface: Typeface? = null
+    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     override fun onDraw(canvas: Canvas) {
         if (text.isEmpty()) return
         val d = resources.displayMetrics.density
         paint.textSize = textSizeSp * resources.displayMetrics.scaledDensity
-        paint.typeface = fontFile?.let { try { Typeface.createFromFile(it) } catch (_: Exception) { null } } ?: if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        paint.typeface = cachedTypeface ?: if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         paint.textAlign = Paint.Align.CENTER
         val lines = text.split("\n")
         val padH = bgSize * 1.5f * d; val padV = bgSize * 0.6f * d
@@ -20,7 +24,7 @@ class SubtitleViewCustom @JvmOverloads constructor(c: Context, a: AttributeSet? 
         val totalH = lineH * lines.size
         val bottom = height - height * bottomPercent / 100f
         val top = bottom - totalH
-        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(bgOpacity * 255 / 100, 0, 0, 0) }
+        bgPaint.color = Color.argb(bgOpacity * 255 / 100, 0, 0, 0); val bg = bgPaint
         canvas.drawRoundRect(RectF(width/2f - maxW/2 - padH, top - padV, width/2f + maxW/2 + padH, bottom + padV), 8f*d, 8f*d, bg)
         lines.forEachIndexed { i, line ->
             val y = top - paint.fontMetrics.ascent + i * lineH

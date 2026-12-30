@@ -205,14 +205,7 @@ class PlayerActivity : AppCompatActivity() {
         val dataSources = androidx.media3.datasource.DefaultDataSource.Factory(this)
         val is3gp = File(path).extension.lowercase() in listOf("3gp", "3gpp")
         val effectiveDecoder = if (is3gp) "sw" else (decoderMode ?: prefs.defaultDecoder)
-        val hasAss = externalSub?.let { File(it).extension.lowercase() in listOf("ass", "ssa") } == true || try {
-            File(path).inputStream().use { input ->
-                val buf = ByteArray(2 * 1024 * 1024)
-                val n = input.read(buf)
-                val head = String(buf, 0, maxOf(n, 0), Charsets.ISO_8859_1)
-                head.contains("S_TEXT/ASS") || head.contains("S_TEXT/SSA")
-            }
-        } catch (_: Exception) { false }
+        val hasAss = externalSub?.let { File(it).extension.lowercase() in listOf("ass", "ssa") } == true
         nativeSubStyle = hasAss || externalSub?.let { File(it).extension.lowercase() in listOf("ttml", "xml") } == true
         val useNativeSub = nativeSubStyle || is3gp
         b.subLoading.visibility = if (subEnabled && hasAss) View.VISIBLE else View.GONE
@@ -267,9 +260,14 @@ class PlayerActivity : AppCompatActivity() {
                 if (state == Player.STATE_ENDED && repeatMode == 3) { index = paths.indices.random(); start() }
             }
             override fun onTracksChanged(tracks: Tracks) {
-                if (tracks.groups.any { it.type == C.TRACK_TYPE_TEXT }) b.subLoading.visibility = View.GONE
-                val hasText = tracks.groups.any { it.type == C.TRACK_TYPE_TEXT }
-                if (hasText) {
+                val activeAss = tracks.groups.any { group ->
+                    group.type == C.TRACK_TYPE_TEXT && (0 until group.length).any { i ->
+                        group.isTrackSelected(i) && group.getTrackFormat(i).sampleMimeType in listOf(MimeTypes.TEXT_SSA, "text/x-ssa")
+                    }
+                }
+                if (!activeAss) b.subLoading.visibility = View.GONE
+                val isDisabled = exo.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)
+                if (isDisabled != !subEnabled) {
                     exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
                         .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subEnabled).build()
                 }
@@ -501,6 +499,8 @@ class PlayerActivity : AppCompatActivity() {
         var checkedTrack = if (subEnabled) -1 else 0
         val actions = mutableListOf<() -> Unit>({
             subEnabled = false
+            b.playerView.subtitleView?.visibility = View.GONE
+            b.subCustom.visibility = View.GONE
             exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
                 .clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
         })
@@ -520,6 +520,12 @@ class PlayerActivity : AppCompatActivity() {
                 labels.add(listOfNotNull(format.label, format.language, fmt).joinToString(" · "))
                 actions.add {
                     subEnabled = true
+                    nativeSubStyle = format.sampleMimeType in listOf(MimeTypes.TEXT_SSA, MimeTypes.APPLICATION_TTML, "text/x-ssa", "application/ttml+xml")
+                    b.playerView.subtitleView?.setApplyEmbeddedStyles(nativeSubStyle)
+                    b.playerView.subtitleView?.setApplyEmbeddedFontSizes(nativeSubStyle)
+                    b.playerView.subtitleView?.visibility = if (nativeSubStyle && subEnabled) View.VISIBLE else View.GONE
+                    b.subCustom.visibility = if (!nativeSubStyle && subEnabled) View.VISIBLE else View.GONE
+                    applySubStyle()
                     exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
                         .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
                         .setOverrideForType(androidx.media3.common.TrackSelectionOverride(group.mediaTrackGroup, i))
@@ -527,7 +533,7 @@ class PlayerActivity : AppCompatActivity() {
                 }
             }
         }
-        externalSub?.let { labels.add(java.io.File(it).name); actions.add { subEnabled = true; start() } }
+        externalSub?.let { labels.add(java.io.File(it).name); actions.add { subEnabled = true; start(exo.currentPosition, exo.playWhenReady, exo.playbackParameters.speed) } }
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Pilih trek subtitle")
             .setSingleChoiceItems(labels.toTypedArray(), checkedTrack) { d, i -> actions[i](); d.dismiss() }.show()
     }
@@ -615,6 +621,10 @@ class PlayerActivity : AppCompatActivity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
+        val pos = player?.currentPosition ?: 0L
+        val play = player?.playWhenReady ?: true
+        val speed = player?.playbackParameters?.speed ?: 1f
+        Thread {
         try {
             var name = "picked.srt"
             contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
@@ -623,9 +633,12 @@ class PlayerActivity : AppCompatActivity() {
             val dir = File(cacheDir, "subtitle"); dir.mkdirs()
             val out = File(dir, name)
             contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } }
-            if (requestCode == 4101) { externalSub = out.absolutePath; subEnabled = true; toast("Subtitle: $name"); start(player?.currentPosition ?: 0L, player?.playWhenReady ?: true, player?.playbackParameters?.speed ?: 1f) }
-            else if (requestCode == 4102) { fontPath = out.absolutePath; applySubStyle() }
-        } catch (e: Exception) { toast("Failed: ${e.message}") }
+            runOnUiThread {
+                if (requestCode == 4101) { externalSub = out.absolutePath; subEnabled = true; toast("Subtitle: $name"); start(pos, play, speed) }
+                else if (requestCode == 4102) { fontPath = out.absolutePath; applySubStyle() }
+            }
+        } catch (e: Exception) { runOnUiThread { toast("Failed: ${e.message}") } }
+        }.start()
     }
 
     override fun onDestroy() {

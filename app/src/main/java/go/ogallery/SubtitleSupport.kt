@@ -76,7 +76,7 @@ object SubtitleSupport {
                 setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             }
         }
-        return OffsetRenderersFactory(context, factory, offsetMs)
+        return if (offsetMs() == 0) factory else OffsetRenderersFactory(context, factory, offsetMs)
     }
 }
 
