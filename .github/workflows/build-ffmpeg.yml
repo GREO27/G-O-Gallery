@@ -4,15 +4,17 @@ on:
 jobs:
   ffmpeg:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - uses: nttld/setup-ndk@v1
-        id: setup-ndk
+      - uses: actions/setup-java@v4
         with:
-          ndk-version: r27c
-      - run: git clone --depth 1 --branch n7.1 https://github.com/FFmpeg/FFmpeg.git ffmpeg
-      - run: ANDROID_NDK_HOME=${{ steps.setup-ndk.outputs.ndk-path }} bash scripts/build-ffmpeg-arm64.sh
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - run: yes | sdkmanager --licenses || true
+      - run: bash scripts/build-nextlib-custom.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: ffmpeg-arm64
-          path: ffmpeg/**/*.so
+          name: nextlib-custom-aar
+          path: custom-aar/nextlib-custom.aar
