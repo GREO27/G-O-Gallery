@@ -6,8 +6,8 @@ android {
         applicationId = "go.ogallery"
         minSdk = 26
         targetSdk = 36
-        versionCode = 86
-        versionName = "1.0.85"
+        versionCode = 87
+        versionName = "1.0.86"
         ndk { abiFilters += "arm64-v8a" }
     }
     buildTypes { release { isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt")) } }
@@ -22,5 +22,6 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:1.11.1")
     implementation("androidx.media3:media3-ui:1.11.1")
     implementation(files("libs/nextlib-custom.aar"))
+    implementation(files("libs/nextlib-mediainfo.aar"))
     implementation("androidx.recyclerview:recyclerview:1.4.0")
 }

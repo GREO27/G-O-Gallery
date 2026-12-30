@@ -22,12 +22,15 @@ import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
 import java.io.File
 
 object SubtitleSupport {
-    val extensions = listOf("srt", "vtt", "ass", "ssa", "ttml")
+    val extensions = listOf("srt", "vtt", "ass", "ssa", "ttml", "xml", "pgs", "sup", "dvb", "sub")
 
     fun mimeFor(ext: String): String = when (ext.lowercase()) {
         "vtt" -> MimeTypes.TEXT_VTT
         "ass", "ssa" -> MimeTypes.TEXT_SSA
-        "ttml" -> MimeTypes.APPLICATION_TTML
+        "ttml", "xml" -> MimeTypes.APPLICATION_TTML
+        "pgs", "sup" -> MimeTypes.APPLICATION_PGS
+        "dvb" -> MimeTypes.APPLICATION_DVBSUBS
+        "sub" -> MimeTypes.APPLICATION_VOBSUB
         else -> MimeTypes.APPLICATION_SUBRIP
     }
 
@@ -68,9 +71,7 @@ object SubtitleSupport {
             "hw" -> DefaultRenderersFactory(context).apply {
                 setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
             }
-            "sw" -> NextRenderersFactory(context).apply {
-                setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
-            }
+            "sw" -> FFmpegOnlyRenderersFactory(context)
             else -> NextRenderersFactory(context).apply {
                 setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             }

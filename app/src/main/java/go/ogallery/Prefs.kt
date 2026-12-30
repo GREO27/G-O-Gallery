@@ -32,6 +32,5 @@ class Prefs(c: Context) {
     var cache: String get() = p.getString("cache", "") ?: ""; set(v) = p.edit().putString("cache", v).apply()
     var slideshowAnim: Int get() = p.getInt("slideshowAnim", 0); set(v) = p.edit().putInt("slideshowAnim", v).apply()
     var defaultDecoder: String get() = p.getString("defaultDecoder", "hw_plus") ?: "hw_plus"; set(v) = p.edit().putString("defaultDecoder", v).apply()
-    var subUseEmbeddedStyle: Boolean get() = p.getBoolean("subUseEmbeddedStyle", true); set(v) = p.edit().putBoolean("subUseEmbeddedStyle", v).apply()
     var slideshowInterval: Int get() = p.getInt("slideshowInterval", 0); set(v) = p.edit().putInt("slideshowInterval", v).apply()
 }

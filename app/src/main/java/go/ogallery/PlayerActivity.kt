@@ -31,6 +31,7 @@ class PlayerActivity : AppCompatActivity() {
     private var lastTapX = 0f
     private var fontPath: String? = null
     private var decoderMode: String? = null
+    private var nativeSubStyle = false
 
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
@@ -110,7 +111,7 @@ class PlayerActivity : AppCompatActivity() {
                 exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
                     .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subEnabled).build()
             }
-            b.playerView.subtitleView?.visibility = if (prefs.subUseEmbeddedStyle && subEnabled) View.VISIBLE else View.GONE
+            b.playerView.subtitleView?.visibility = if (nativeSubStyle && subEnabled) View.VISIBLE else View.GONE
             if (!subEnabled) { b.subCustom.text = ""; b.subLoading.visibility = View.GONE }
             toast(if (subEnabled) "Subtitle on" else "Subtitle off")
         }
@@ -204,7 +205,6 @@ class PlayerActivity : AppCompatActivity() {
         val dataSources = androidx.media3.datasource.DefaultDataSource.Factory(this)
         val is3gp = File(path).extension.lowercase() in listOf("3gp", "3gpp")
         val effectiveDecoder = if (is3gp) "sw" else (decoderMode ?: prefs.defaultDecoder)
-        val useNativeSub = prefs.subUseEmbeddedStyle || is3gp
         val hasAss = externalSub?.let { File(it).extension.lowercase() in listOf("ass", "ssa") } == true || try {
             File(path).inputStream().use { input ->
                 val buf = ByteArray(2 * 1024 * 1024)
@@ -213,7 +213,9 @@ class PlayerActivity : AppCompatActivity() {
                 head.contains("S_TEXT/ASS") || head.contains("S_TEXT/SSA")
             }
         } catch (_: Exception) { false }
-        b.subLoading.visibility = if (prefs.subUseEmbeddedStyle && subEnabled && hasAss) View.VISIBLE else View.GONE
+        nativeSubStyle = hasAss || externalSub?.let { File(it).extension.lowercase() in listOf("ttml", "xml") } == true
+        val useNativeSub = nativeSubStyle || is3gp
+        b.subLoading.visibility = if (subEnabled && hasAss) View.VISIBLE else View.GONE
         val trackSelector = androidx.media3.exoplayer.trackselection.DefaultTrackSelector(this).apply {
             setParameters(buildUponParameters().setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, !subEnabled))
         }
@@ -223,32 +225,39 @@ class PlayerActivity : AppCompatActivity() {
             .build()
         player = exo
         b.playerView.player = exo
-        b.playerView.subtitleView?.apply {
-            setApplyEmbeddedStyles(prefs.subUseEmbeddedStyle)
-            setApplyEmbeddedFontSizes(prefs.subUseEmbeddedStyle)
-            visibility = if (prefs.subUseEmbeddedStyle && subEnabled) View.VISIBLE else View.GONE
-        }
-        b.subCustom.visibility = if (prefs.subUseEmbeddedStyle) View.GONE else View.VISIBLE
+        b.subCustom.setBackgroundColor(Color.TRANSPARENT); b.subCustom.isClickable = false; b.subCustom.isFocusable = false
+        try { b.playerView.subtitleView?.apply {
+            setBackgroundColor(Color.TRANSPARENT); isClickable = false; isFocusable = false
+            setApplyEmbeddedStyles(nativeSubStyle)
+            setApplyEmbeddedFontSizes(nativeSubStyle)
+            visibility = if (nativeSubStyle && subEnabled) View.VISIBLE else View.GONE
+        } } catch (_: Exception) {}
+        b.subCustom.visibility = if (nativeSubStyle) View.GONE else View.VISIBLE
         val builder = MediaItem.Builder().setUri(Uri.fromFile(File(path)))
         externalSub?.let { java.io.File(it) }?.takeIf { it.exists() }?.let { sub ->
-            val mime = when (sub.extension.lowercase()) {
-                "vtt" -> MimeTypes.TEXT_VTT
-                "ass", "ssa" -> MimeTypes.TEXT_SSA
-                "ttml" -> MimeTypes.APPLICATION_TTML
-                else -> MimeTypes.APPLICATION_SUBRIP
-            }
+            val mime = SubtitleSupport.mimeFor(sub.extension)
             builder.setSubtitleConfigurations(listOf(
                 MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(sub))
                     .setMimeType(mime).setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()
             ))
         }
         if (useNativeSub) {
-            val mode = if (prefs.subUseEmbeddedStyle) io.github.anilbeesetti.nextlib.media3ext.ffdecoder.SubtitleRenderingMode.FFMPEG else io.github.anilbeesetti.nextlib.media3ext.ffdecoder.SubtitleRenderingMode.MEDIA3
+            val mode = if (nativeSubStyle) io.github.anilbeesetti.nextlib.media3ext.ffdecoder.SubtitleRenderingMode.FFMPEG else io.github.anilbeesetti.nextlib.media3ext.ffdecoder.SubtitleRenderingMode.MEDIA3
             exo.setMediaSource(io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegMediaSourceFactory(dataSources).createMediaSource(builder.build(), mode))
         } else {
             exo.setMediaItem(builder.build())
         }
+        if (effectiveDecoder == "sw") {
+            try {
+                val lib = io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegLibrary
+                android.util.Log.i("GO-Decoder", "sw available=" + lib.isAvailable() + " path=" + path)
+            } catch (e: Exception) { android.util.Log.e("GO-Decoder", "FfmpegLibrary check failed", e) }
+        }
         exo.addListener(object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) {
+                android.util.Log.e("GO-Decoder", "PlaybackException decoder=" + effectiveDecoder + " path=" + path, error)
+                b.subLoading.visibility = View.GONE
+            }
             override fun onCues(cueGroup: CueGroup) {
                 b.subLoading.visibility = View.GONE
                 lastCues = cueGroup.cues
@@ -494,7 +503,7 @@ class PlayerActivity : AppCompatActivity() {
         val actions = mutableListOf<() -> Unit>({
             subEnabled = false
             exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
-                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+                .clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
         })
         groups.forEach { group ->
             for (i in 0 until group.length) {
@@ -554,18 +563,6 @@ class PlayerActivity : AppCompatActivity() {
             text = "Custom font"; isAllCaps = false
             cornerRadius = (24 * resources.displayMetrics.density).toInt()
             setOnClickListener { pickFile(4102) }
-        })
-        layout.addView(android.widget.Switch(this).apply {
-            text = "Gunakan gaya asli subtitle (.ass / XML)"; isChecked = prefs.subUseEmbeddedStyle
-            setOnCheckedChangeListener { _, c ->
-                prefs.subUseEmbeddedStyle = c
-                b.playerView.subtitleView?.apply {
-                    setApplyEmbeddedStyles(c); setApplyEmbeddedFontSizes(c)
-                    visibility = if (c && subEnabled) View.VISIBLE else View.GONE
-                }
-                b.subCustom.visibility = if (c) View.GONE else View.VISIBLE
-                applySubStyle()
-            }
         })
         slider("Size", 10, 40, prefs.subSize) { prefs.subSize = it }
         slider("Bottom distance (%)", 0, 40, prefs.subBottom) { prefs.subBottom = it }
@@ -627,7 +624,7 @@ class PlayerActivity : AppCompatActivity() {
             val dir = File(cacheDir, "subtitle"); dir.mkdirs()
             val out = File(dir, name)
             contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } }
-            if (requestCode == 4101) { externalSub = out.absolutePath; toast("Subtitle: $name"); start() }
+            if (requestCode == 4101) { externalSub = out.absolutePath; subEnabled = true; toast("Subtitle: $name"); start(player?.currentPosition ?: 0L, player?.playWhenReady ?: true, player?.playbackSpeed ?: 1f) }
             else if (requestCode == 4102) { fontPath = out.absolutePath; applySubStyle() }
         } catch (e: Exception) { toast("Failed: ${e.message}") }
     }
