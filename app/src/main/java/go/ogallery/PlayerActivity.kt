@@ -341,7 +341,7 @@ class PlayerActivity : AppCompatActivity() {
                         }.show()
                 }
                 "Slideshow" -> showSlideshowSettings()
-                else -> toast(it.title.toString())
+                else -> toast(title)
             }
         }
     }
