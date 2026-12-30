@@ -19,8 +19,8 @@ t=p.read_text()
 t=t.replace('case MimeTypes.VIDEO_MP4V -> "mpeg4";','case MimeTypes.VIDEO_MP4V -> "mpeg4";\n      case MimeTypes.VIDEO_H263 -> "h263";')
 p.write_text(t)
 PY
-sed -i '/offset: Int,/d; /length: Int,/d' media3ext/src/main/java/io/github/anilbeesetti/nextlib/media3ext/renderer/SidecarCueTimeline.kt
-sed -i 's/parser.parse(data, offset, length,/parser.parse(data,/' media3ext/src/main/java/io/github/anilbeesetti/nextlib/media3ext/renderer/SidecarCueTimeline.kt
+sed -i '/offset: Int,/d; /length: Int,/d' $(find . -name SidecarCueTimeline.kt)
+sed -i 's/parser.parse(data, offset, length,/parser.parse(data,/' $(find . -name SidecarCueTimeline.kt)
 ./gradlew :media3ext:assembleRelease --stacktrace
 mkdir -p ../custom-aar
 cp media3ext/build/outputs/aar/*release.aar ../custom-aar/nextlib-custom.aar
