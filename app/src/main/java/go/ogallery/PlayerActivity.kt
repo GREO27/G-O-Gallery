@@ -54,11 +54,7 @@ class PlayerActivity : AppCompatActivity() {
             }
         }
         setContentView(b.root)
-        if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
-            val d = resources.displayMetrics.density
-            b.topBar.translationY = -16f * d
-            b.bottomBar.translationY = 16f * d
-        }
+applyBars(resources.configuration)
         if (prefs.hideFade) { b.topBar.background = null; b.bottomBar.background = null }
         paths = intent.getStringArrayListExtra("paths") ?: intent.data?.let { listOf(it.toString()) } ?: emptyList()
         index = intent.getIntExtra("index", 0)
@@ -125,6 +121,21 @@ class PlayerActivity : AppCompatActivity() {
         handler.post(progressRunnable)
     }
 
+    private fun applyBars(c: android.content.res.Configuration) {
+        val d = resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+        if (c.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
+            b.topBar.setPadding(dp(8), dp(6), dp(8), 0)
+            b.bottomBar.setPadding(dp(4), 0, dp(4), dp(4))
+        } else {
+            b.topBar.setPadding(dp(8), dp(50), dp(8), 0)
+            b.bottomBar.setPadding(dp(16), 0, dp(16), dp(16))
+        }
+    }
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyBars(newConfig)
+    }
     private fun currentPath() = paths.getOrNull(index) ?: ""
     private fun toast(t: String) = Toast.makeText(this, t, Toast.LENGTH_SHORT).show()
     private fun topToast(t: String) {
