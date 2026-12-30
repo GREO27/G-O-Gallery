@@ -187,10 +187,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showSettings() {
-        val items = arrayOf("Theme", "Home screen", "Double tap seek", "Immersive view", "Background play", "Hide fade effect", "Hold sides for 2x")
+        val items = arrayOf("Theme", "Home screen", "Double tap seek", "Immersive view: " + if (prefs.immersive) "On" else "Off", "Background play: " + if (prefs.backgroundPlay) "On" else "Off", "Hide fade effect: " + if (prefs.hideFade) "On" else "Off", "Hold sides for 2x: " + if (prefs.holdSpeed) "On" else "Off")
         androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Settings").setItems(items) { _, i ->
             when (i) {
-                0 -> androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Theme").setSingleChoiceItems(arrayOf("System","Light","Dark"), prefs.theme) { d, j -> prefs.theme = j; d.dismiss() }.show()
+                0 -> androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Theme").setSingleChoiceItems(arrayOf("System","Light","Dark"), prefs.theme) { d, j -> prefs.theme = j; androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(when(j){1->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO;2->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES;else->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM}); d.dismiss() }.show()
                 1 -> androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Home screen").setSingleChoiceItems(arrayOf("Folders","All media"), if (prefs.homeAll) 1 else 0) { d, j -> prefs.homeAll = j == 1; d.dismiss(); load() }.show()
                 2 -> androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Double tap seek").setSingleChoiceItems(arrayOf("5","10","15","30","60"), 0) { d, j -> prefs.tapSeconds = listOf(5,10,15,30,60)[j]; d.dismiss() }.show()
                 3 -> { prefs.immersive = !prefs.immersive; showSettings() }
