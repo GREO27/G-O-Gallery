@@ -34,6 +34,23 @@ class MainActivity : AppCompatActivity() {
     private var savedScroll: android.os.Parcelable? = null
     private val pool = Executors.newFixedThreadPool(3)
 
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (ev.action == android.view.MotionEvent.ACTION_DOWN) {
+            val focus = currentFocus
+            if (focus is android.widget.EditText) {
+                val rect = android.graphics.Rect()
+                focus.getGlobalVisibleRect(rect)
+                if (!rect.contains(ev.rawX.toInt(), ev.rawY.toInt())) {
+                    focus.clearFocus()
+                    (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+                        .hideSoftInputFromWindow(focus.windowToken, 0)
+                }
+            }
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
         b = ActivityMainBinding.inflate(layoutInflater)
@@ -220,12 +237,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showMenu(anchor: View) {
-        val menu = PopupMenu(this, anchor)
-        menu.menu.add("Sort by"); menu.menu.add("Change view type")
-        if (current != null) menu.menu.add("Hide folder thumbnail: " + if (prefs.hiddenThumbFolders.lines().contains(current!!.path)) "On" else "Off")
-        menu.menu.add("Settings"); menu.menu.add("About")
-        menu.setOnMenuItemClickListener {
-            when (it.title) {
+        val menuItems = mutableListOf("Sort by", "Change view type")
+        if (current != null) menuItems.add("Hide folder thumbnail: " + if (prefs.hiddenThumbFolders.lines().contains(current!!.path)) "On" else "Off")
+        menuItems.add("Settings"); menuItems.add("About")
+        MenuPopup.show(this, anchor, menuItems) { title ->
+            when (title) {
                 "Sort by" -> {
                     val items = arrayOf("Date", "Name", "Size", "Duration")
                     var onlyThis = current != null
@@ -271,9 +287,7 @@ class MainActivity : AppCompatActivity() {
                 "Settings" -> showSettings()
                 "About" -> showAbout()
             }
-            true
         }
-        menu.show()
     }
 
     private fun showSettings() {

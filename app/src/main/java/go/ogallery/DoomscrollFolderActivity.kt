@@ -26,6 +26,23 @@ class DoomscrollFolderActivity : AppCompatActivity() {
     private var folders: List<Folder> = emptyList()
     private val pool = Executors.newFixedThreadPool(3)
 
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (ev.action == android.view.MotionEvent.ACTION_DOWN) {
+            val focus = currentFocus
+            if (focus is android.widget.EditText) {
+                val rect = android.graphics.Rect()
+                focus.getGlobalVisibleRect(rect)
+                if (!rect.contains(ev.rawX.toInt(), ev.rawY.toInt())) {
+                    focus.clearFocus()
+                    (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+                        .hideSoftInputFromWindow(focus.windowToken, 0)
+                }
+            }
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
         b = ActivityMainBinding.inflate(layoutInflater)
@@ -37,18 +54,14 @@ class DoomscrollFolderActivity : AppCompatActivity() {
         b.title.visibility = View.GONE
         b.grid.layoutManager = if (prefs.viewList) LinearLayoutManager(this) else GridLayoutManager(this, prefs.columns)
         b.btnMenu.setOnClickListener { anchor ->
-            val menu = PopupMenu(this, anchor)
-            menu.menu.add("Sort by")
-            menu.setOnMenuItemClickListener {
+            MenuPopup.show(this, anchor, listOf("Sort by")) {
                 val items = arrayOf("Date", "Name", "Size", "Duration")
                 com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Sort by")
                     .setSingleChoiceItems(items, prefs.sort) { d, i ->
                         prefs.sort = i; prefs.folderSorts = ""; prefs.folderOrder = ""
                         d.dismiss(); showFolders(folders)
                     }.show()
-                true
             }
-            menu.show()
         }
         b.search.addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(e: android.text.Editable?) {

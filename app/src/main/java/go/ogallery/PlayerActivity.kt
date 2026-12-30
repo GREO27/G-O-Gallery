@@ -41,7 +41,19 @@ class PlayerActivity : AppCompatActivity() {
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         applyImmersive()
         setContentView(b.root)
-applyBars(resources.configuration)
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(b.bottomBar) { v, insets ->
+            val portrait = resources.configuration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            var bottom = insets.getInsetsIgnoringVisibility(androidx.core.view.WindowInsetsCompat.Type.navigationBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout()).bottom
+            if (portrait && android.os.Build.VERSION.SDK_INT < 30 && bottom == 0) {
+                val id = resources.getIdentifier("navigation_bar_height", "dimen", "android")
+                if (id > 0) bottom = resources.getDimensionPixelSize(id)
+            }
+            val base = if (portrait) (16 * resources.displayMetrics.density).toInt() else (4 * resources.displayMetrics.density).toInt()
+            v.setPadding(v.paddingLeft, 0, v.paddingRight, base + if (portrait) bottom else 0)
+            insets
+        }
+        applyBars(resources.configuration)
+        androidx.core.view.ViewCompat.requestApplyInsets(b.root)
         if (prefs.hideFade) { b.scrimTopView.visibility = View.GONE; b.bottomBar.background = null }
         paths = intent.getStringArrayListExtra("paths") ?: intent.data?.let { listOf(it.toString()) } ?: emptyList()
         index = intent.getIntExtra("index", 0)
@@ -133,6 +145,7 @@ applyBars(resources.configuration)
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         applyBars(newConfig)
+        androidx.core.view.ViewCompat.requestApplyInsets(b.root)
     }
     private fun currentPath() = paths.getOrNull(index) ?: ""
     private fun toast(t: String) {
@@ -275,11 +288,8 @@ applyBars(resources.configuration)
     }
 
     private fun showMenu(anchor: View) {
-        val menu = PopupMenu(this, anchor)
-        listOf("Rename", "Speed", "Aspect ratio",
-            "Change orientation", "Slideshow").forEach { menu.menu.add(it) }
-        menu.setOnMenuItemClickListener {
-            when (it.title) {
+        MenuPopup.show(this, anchor, listOf("Rename", "Speed", "Aspect ratio", "Change orientation", "Slideshow")) { title ->
+            when (title) {
                 "Rename" -> {
                     val input = com.google.android.material.textfield.TextInputEditText(this).apply { setText(File(currentPath()).nameWithoutExtension) }
                     val inputLayout = com.google.android.material.textfield.TextInputLayout(this, null, com.google.android.material.R.attr.textInputStyle).apply {
@@ -333,9 +343,7 @@ applyBars(resources.configuration)
                 "Slideshow" -> showSlideshowSettings()
                 else -> toast(it.title.toString())
             }
-            true
         }
-        menu.show()
     }
 
     private fun showSubtitleMenu() {

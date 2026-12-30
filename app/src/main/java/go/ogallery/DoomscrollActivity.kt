@@ -54,7 +54,7 @@ class DoomscrollActivity : AppCompatActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(b.root) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             v.setPadding(bars.left, 0, bars.right, bars.bottom)
-            (b.header.layoutParams as android.widget.FrameLayout.LayoutParams).topMargin = bars.top
+            (b.header.layoutParams as android.widget.FrameLayout.LayoutParams).topMargin = 0
             b.header.requestLayout()
             insets
         }
