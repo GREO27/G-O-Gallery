@@ -83,6 +83,18 @@ class PlayerActivity : AppCompatActivity() {
             if (repeatMode < 0) repeatMode = prefs.repeatDefault
         applyRepeat()
         }
+        b.btnAspect.setOnClickListener {
+            val modes = arrayOf("Fit", "Fill", "Zoom")
+            androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Aspect ratio")
+                .setItems(modes) { _, i ->
+                    b.playerView.resizeMode = when (i) {
+                        1 -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL
+                        2 -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        else -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    }
+                    toast(modes[i])
+                }.show()
+        }
         b.btnHide.setOnClickListener { showSubtitleMenu() }
         b.btnHide.setOnLongClickListener { showSubtitleMenu(); true }
         b.playerView.setOnClickListener { toggleBars() }
@@ -135,7 +147,7 @@ class PlayerActivity : AppCompatActivity() {
         }
         val exo = ExoPlayer.Builder(this)
             .setTrackSelector(trackSelector)
-            .setRenderersFactory(SubtitleSupport.renderersFactory(this, "hw+") { prefs.subSync })
+            .setRenderersFactory(SubtitleSupport.renderersFactory(this, "hw+") { 0 })
             .setMediaSourceFactory(sources)
             .build()
         player = exo
@@ -165,7 +177,7 @@ class PlayerActivity : AppCompatActivity() {
                         .setTextAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
                         .setPosition(0.5f)
                         .setPositionAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_MIDDLE)
-                        .setSize(if (prefs.subBgFull) 1f else (0.5f + prefs.subBgSize / 80f).coerceAtMost(1f))
+                        .setSize((0.5f + prefs.subBgSize / 80f).coerceAtMost(1f))
                         .setLine(1f - prefs.subBottom / 100f, androidx.media3.common.text.Cue.LINE_TYPE_FRACTION)
                         .setLineAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_END)
                         .build()
@@ -197,7 +209,7 @@ class PlayerActivity : AppCompatActivity() {
                     .setTextAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
                     .setPosition(0.5f)
                     .setPositionAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_MIDDLE)
-                    .setSize(if (prefs.subBgFull) 1f else (0.5f + prefs.subBgSize / 80f).coerceAtMost(1f))
+                    .setSize((0.5f + prefs.subBgSize / 80f).coerceAtMost(1f))
                     .setLine(1f - prefs.subBottom / 100f, androidx.media3.common.text.Cue.LINE_TYPE_FRACTION)
                     .setLineAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_END)
                     .build()
@@ -358,12 +370,7 @@ class PlayerActivity : AppCompatActivity() {
         slider("Bottom distance (%)", 0, 40, prefs.subBottom) { prefs.subBottom = it }
         slider("Bold size", 0, 3, prefs.subBoldSize) { prefs.subBoldSize = it }
         slider("Outline size", 0, 10, prefs.subOutlineSize) { prefs.subOutlineSize = it }
-        slider("Sync ms", -5000, 5000, prefs.subSync) { prefs.subSync = it }
         slider("Background opacity (%)", 0, 100, prefs.subBgOpacity) { prefs.subBgOpacity = it }
-        layout.addView(android.widget.CheckBox(this).apply {
-            text = "Background full width"; isChecked = prefs.subBgFull
-            setOnCheckedChangeListener { _, c -> prefs.subBgFull = c; applySubStyle() }
-        })
         layout.addView(android.widget.CheckBox(this).apply {
             text = "Bold"; isChecked = prefs.subBold
             setOnCheckedChangeListener { _, c -> prefs.subBold = c; applySubStyle() }
