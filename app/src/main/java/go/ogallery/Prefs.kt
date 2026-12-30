@@ -25,5 +25,6 @@ class Prefs(c: Context) {
     var hideFade: Boolean get() = p.getBoolean("hideFade", false); set(v) = p.edit().putBoolean("hideFade", v).apply()
     var subBoldSize: Int get() = p.getInt("subBoldSize", 1); set(v) = p.edit().putInt("subBoldSize", v).apply()
     var subOutlineSize: Int get() = p.getInt("subOutlineSize", 2); set(v) = p.edit().putInt("subOutlineSize", v).apply()
+    var subBgFull: Boolean get() = p.getBoolean("subBgFull", false); set(v) = p.edit().putBoolean("subBgFull", v).apply()
     var cache: String get() = p.getString("cache", "") ?: ""; set(v) = p.edit().putString("cache", v).apply()
 }

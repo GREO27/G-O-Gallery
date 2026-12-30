@@ -137,7 +137,7 @@ class PlayerActivity : AppCompatActivity() {
             .setTrackSelector(trackSelector)
             .setRenderersFactory(
                 io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory(this)
-                    .setExtensionRendererMode(if (prefs.decoderMode >= 1) androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER else androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+                    .setExtensionRendererMode(androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             )
             .setMediaSourceFactory(sources)
             .build()
@@ -168,7 +168,7 @@ class PlayerActivity : AppCompatActivity() {
                         .setTextAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
                         .setPosition(0.5f)
                         .setPositionAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_MIDDLE)
-                        .setSize((0.5f + prefs.subBgSize / 80f).coerceAtMost(1f))
+                        .setSize(if (prefs.subBgFull) 1f else (0.5f + prefs.subBgSize / 80f).coerceAtMost(1f))
                         .setLine(1f - prefs.subBottom / 100f, androidx.media3.common.text.Cue.LINE_TYPE_FRACTION)
                         .setLineAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_END)
                         .build()
@@ -200,7 +200,7 @@ class PlayerActivity : AppCompatActivity() {
                     .setTextAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
                     .setPosition(0.5f)
                     .setPositionAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_MIDDLE)
-                    .setSize((0.5f + prefs.subBgSize / 80f).coerceAtMost(1f))
+                    .setSize(if (prefs.subBgFull) 1f else (0.5f + prefs.subBgSize / 80f).coerceAtMost(1f))
                     .setLine(1f - prefs.subBottom / 100f, androidx.media3.common.text.Cue.LINE_TYPE_FRACTION)
                     .setLineAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_END)
                     .build()
@@ -218,7 +218,7 @@ class PlayerActivity : AppCompatActivity() {
         sv.setStyle(
             androidx.media3.ui.CaptionStyleCompat(
                 color, Color.argb(alpha, 0, 0, 0), Color.TRANSPARENT,
-                if (prefs.subOutline) androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE else androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_NONE,
+                if (prefs.subOutlineSize > 0) androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE else androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_NONE,
                 Color.BLACK,
                 if (android.os.Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.DEFAULT, 400 + prefs.subBoldSize * 100, false) else if (prefs.subBold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             )
@@ -260,7 +260,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun showMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
-        listOf("Rename", "Copy to", "Move to", "Create shortcut", "Open with", "Set as",
+        listOf("Rename", "Copy to", "Move to", "Create shortcut", "Open with", "Aspect ratio",
             "Change orientation", "Slideshow", "Settings").forEach { menu.menu.add(it) }
         menu.setOnMenuItemClickListener {
             when (it.title) {
@@ -349,6 +349,7 @@ class PlayerActivity : AppCompatActivity() {
         slider("Bottom distance (%)", 0, 40, prefs.subBottom) { prefs.subBottom = it }
         slider("Bold size", 0, 3, prefs.subBoldSize) { prefs.subBoldSize = it }
         slider("Outline size", 0, 10, prefs.subOutlineSize) { prefs.subOutlineSize = it }
+        slider("Sync ms", -5000, 5000, prefs.subSync) { prefs.subSync = it }
         slider("Background opacity (%)", 0, 100, prefs.subBgOpacity) { prefs.subBgOpacity = it }
         layout.addView(android.widget.CheckBox(this).apply {
             text = "Bold"; isChecked = prefs.subBold
