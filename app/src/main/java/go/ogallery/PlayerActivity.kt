@@ -298,8 +298,8 @@ class PlayerActivity : AppCompatActivity() {
         slider("Font size", 10, 32, prefs.subSize) { prefs.subSize = it }
         slider("Bold size", 0, 3, prefs.subBoldSize) { prefs.subBoldSize = it }
         slider("Height", 0, 40, prefs.subBottom) { prefs.subBottom = it }
-        slider("Background size", 0, 40, prefs.subBgSize) { prefs.subBgSize = it }
         slider("Outline size", 0, 10, prefs.subOutlineSize) { prefs.subOutlineSize = it }
+        slider("Sync ms", -5000, 5000, prefs.subSync) { prefs.subSync = it }
         slider("Background opacity", 0, 100, prefs.subBgOpacity) { prefs.subBgOpacity = it }
         val pick = android.widget.Button(this).apply {
             text = "Choose external subtitle"; setOnClickListener { pickSubtitle() }
