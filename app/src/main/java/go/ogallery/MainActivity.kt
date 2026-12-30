@@ -188,8 +188,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun showSettings() {
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 32, 48, 16) }
-        fun row(label: String, click: () -> Unit) { layout.addView(TextView(this).apply { text = label; textSize = 16f; setPadding(0, 24, 0, 24); setOnClickListener { click() } }) }
-        fun sw(label: String, checked: Boolean, change: (Boolean) -> Unit) { layout.addView(Switch(this).apply { text = label; isChecked = checked; setPadding(0, 16, 0, 16); setOnCheckedChangeListener { _, c -> change(c) } }) }
+        fun row(label: String, click: () -> Unit) { layout.addView(TextView(this).apply { text = label; textSize = 16f; setPadding(0, 16, 0, 16); minimumHeight = 144; setOnClickListener { click() } }) }
+        fun sw(label: String, checked: Boolean, change: (Boolean) -> Unit) { layout.addView(Switch(this).apply { text = label; isChecked = checked; setPadding(0, 16, 0, 16); minimumHeight = 144; setOnCheckedChangeListener { _, c -> change(c) } }) }
         row("Theme") { androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Theme").setSingleChoiceItems(arrayOf("System","Light","Dark"), prefs.theme) { d, j -> prefs.theme = j; androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(when(j){1->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO;2->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES;else->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM}); d.dismiss() }.show() }
         row("Home screen") { androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Home screen").setSingleChoiceItems(arrayOf("Folders","All media"), if (prefs.homeAll) 1 else 0) { d, j -> prefs.homeAll = j == 1; d.dismiss(); load() }.show() }
         row("Double tap seek") { androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Double tap seek").setSingleChoiceItems(arrayOf("5","10","15","30","60"), 0) { d, j -> prefs.tapSeconds = listOf(5,10,15,30,60)[j]; d.dismiss() }.show() }
