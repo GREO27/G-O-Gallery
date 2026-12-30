@@ -74,7 +74,6 @@ applyBars(resources.configuration)
         b.btnPlay.setOnClickListener { toggle() }
         b.btnPrev.setOnClickListener { move(-1) }
         b.btnNext.setOnClickListener { move(1) }
-        b.btnSpeed.setOnClickListener { speedPicker() }
         b.btnVolume.setOnClickListener {
             val p = player ?: return@setOnClickListener
             p.volume = if (p.volume > 0f) 0f else 1f
@@ -91,24 +90,6 @@ applyBars(resources.configuration)
             }
             if (repeatMode < 0) repeatMode = prefs.repeatDefault
         applyRepeat()
-        }
-        b.btnAspect.setOnClickListener {
-            val modes = arrayOf("Fit", "Fill", "Zoom")
-            androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Aspect ratio")
-                .setItems(modes) { _, i ->
-                    b.playerView.resizeMode = when (i) {
-                        1 -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL
-                        2 -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                        else -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    }
-                    toast(modes[i])
-                }.show()
-        }
-        b.btnAspect.setOnLongClickListener {
-            requestedOrientation = if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT)
-                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-            else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-            true
         }
         b.btnHide.setOnClickListener { showSubtitleMenu() }
         b.btnHide.setOnLongClickListener { showSubtitleMenu(); true }
@@ -137,18 +118,12 @@ applyBars(resources.configuration)
         applyBars(newConfig)
     }
     private fun currentPath() = paths.getOrNull(index) ?: ""
-    private fun toast(t: String) = Toast.makeText(this, t, Toast.LENGTH_SHORT).show()
-    private fun topToast(t: String) {
-        val tv = android.widget.TextView(this).apply {
-            text = t; setTextColor(android.graphics.Color.WHITE); textSize = 16f
-            setPadding(32, 16, 32, 16); setBackgroundResource(R.drawable.time_pill)
-        }
-        Toast(this).apply {
-            duration = Toast.LENGTH_SHORT; view = tv
-            setGravity(android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL, 0, 48)
-            show()
-        }
+    private fun toast(t: String) {
+        b.seekToast.text = t; b.seekToast.visibility = View.VISIBLE
+        b.seekToast.removeCallbacks(null)
+        b.seekToast.postDelayed({ b.seekToast.visibility = View.GONE }, 150)
     }
+    private fun topToast(t: String) = toast(t)
 
     private fun toggleBars() {
         val v = if (b.topBar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
@@ -237,7 +212,7 @@ applyBars(resources.configuration)
             color = when (prefs.subColor) { 1 -> Color.YELLOW; 2 -> Color.CYAN; 3 -> Color.GREEN; else -> Color.WHITE }
             outlineSize = if (prefs.subOutline) prefs.subOutlineSize else 0
             bgSize = prefs.subBgSize; bgOpacity = prefs.subBgOpacity
-            bold = prefs.subBold; bottomPercent = prefs.subBottom
+            bold = prefs.subBold; bottomPercent = prefs.subBottom; fontFile = fontPath
             if (!subEnabled) text = ""
             invalidate()
         }
@@ -272,16 +247,17 @@ applyBars(resources.configuration)
         androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Speed")
             .setItems(speeds.map { "${it}x" }.toTypedArray()) { _, i ->
                 player?.setPlaybackSpeed(speeds[i])
-                b.btnSpeed.text = "${speeds[i]}x"
+                toast("${speeds[i]}x")
             }.show()
     }
 
     private fun showMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
-        listOf("Rename", "Copy to", "Move to", "Create shortcut", "Open with", "Aspect ratio",
+        listOf("Rename", "Copy to", "Move to", "Create shortcut", "Open with", "Speed", "Aspect ratio",
             "Change orientation", "Slideshow", "Settings").forEach { menu.menu.add(it) }
         menu.setOnMenuItemClickListener {
             when (it.title) {
+                "Speed" -> speedPicker()
                 "Settings" -> startActivity(Intent(this, SettingsActivity::class.java))
                 "Change orientation" -> {
                     requestedOrientation = if (resources.configuration.orientation ==
@@ -375,6 +351,9 @@ applyBars(resources.configuration)
             }
             layout.addView(tv); layout.addView(sb)
         }
+        layout.addView(android.widget.Button(this).apply {
+            text = "Custom font"; setOnClickListener { pickFile(4102) }
+        })
         slider("Size", 10, 40, prefs.subSize) { prefs.subSize = it }
         slider("Bottom distance (%)", 0, 40, prefs.subBottom) { prefs.subBottom = it }
         slider("Bold size", 0, 3, prefs.subBoldSize) { prefs.subBoldSize = it }

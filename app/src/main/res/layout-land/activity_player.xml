@@ -16,15 +16,12 @@
         </LinearLayout>
         <LinearLayout android:orientation="horizontal" android:gravity="center" android:layout_width="match_parent" android:layout_height="wrap_content">
         <ImageButton android:id="@+id/btnInfo" android:layout_width="48dp" android:layout_height="48dp" android:layout_margin="4dp" android:background="@drawable/circle_btn" android:padding="12dp" android:src="@drawable/ic_repeat" android:contentDescription="btnInfo"/>
-            
-            <TextView android:id="@+id/btnSpeed" android:text="1x" android:textColor="#FFFFFF" android:gravity="center" android:layout_width="48dp" android:layout_height="48dp" android:layout_margin="4dp" android:background="@drawable/circle_btn"/>
             <ImageButton android:id="@+id/btnPrev" android:layout_width="48dp" android:layout_height="48dp" android:layout_margin="4dp" android:background="@drawable/circle_btn" android:padding="12dp" android:src="@drawable/ic_prev" android:contentDescription="btnPrev"/>
             <ImageButton android:id="@+id/btnPlay" android:layout_width="48dp" android:layout_height="48dp" android:layout_margin="4dp" android:background="@drawable/circle_btn" android:padding="12dp" android:src="@drawable/ic_pause" android:contentDescription="btnPlay"/>
             <ImageButton android:id="@+id/btnNext" android:layout_width="48dp" android:layout_height="48dp" android:layout_margin="4dp" android:background="@drawable/circle_btn" android:padding="12dp" android:src="@drawable/ic_next" android:contentDescription="btnNext"/>
-
-        <ImageButton android:id="@+id/btnAspect" android:layout_width="48dp" android:layout_height="48dp" android:layout_margin="4dp" android:background="@drawable/circle_btn" android:padding="12dp" android:src="@drawable/ic_aspect" android:contentDescription="Aspect ratio"/>
             <ImageButton android:id="@+id/btnVolume" android:layout_width="48dp" android:layout_height="48dp" android:layout_margin="4dp" android:background="@drawable/circle_btn" android:padding="12dp" android:src="@drawable/ic_volume" android:contentDescription="btnVolume"/>
         </LinearLayout>
     </LinearLayout>
     <go.ogallery.SubtitleViewCustom android:id="@+id/subCustom" android:layout_width="match_parent" android:layout_height="match_parent"/>
+    <TextView android:id="@+id/seekToast" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center_horizontal|bottom" android:layout_marginBottom="110dp" android:textColor="#FFFFFF" android:textSize="16sp" android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingTop="8dp" android:paddingBottom="8dp" android:background="@drawable/time_pill" android:visibility="gone"/>
 </FrameLayout>

@@ -8,13 +8,14 @@ class SettingsActivity : AppCompatActivity() {
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
         val prefs = Prefs(this)
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 24, 0, 24) }
+        val d = resources.displayMetrics.density; fun dp(v:Int)=(v*d).toInt()
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(48), dp(16), dp(48)) }
         fun title(t: String) = TextView(this).apply { text = t; textSize = 24f; setPadding(48, 24, 48, 16) }
-        fun section(t: String) = TextView(this).apply { text = t; textSize = 14f; setPadding(48, 32, 48, 8); alpha = 0.7f }
+        fun section(t: String) = TextView(this).apply { text = t; textSize = 14f; setPadding(dp(16), dp(20), dp(16), dp(8)); setTextColor(androidx.core.content.ContextCompat.getColor(this@SettingsActivity, android.R.color.holo_blue_light)); typeface = android.graphics.Typeface.DEFAULT_BOLD }
         fun row(label: String, value: String, click: (() -> Unit)? = null): View {
             val box = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; setPadding(48, 16, 48, 16)
-                minimumHeight = (48 * resources.displayMetrics.density).toInt()
+                minimumHeight = dp(60)
                 if (click != null) { isClickable = true; setBackgroundResource(android.R.drawable.list_selector_background); setOnClickListener { click() } }
             }
             box.addView(TextView(this).apply { text = label; textSize = 16f })
@@ -25,7 +26,7 @@ class SettingsActivity : AppCompatActivity() {
             androidx.appcompat.app.AlertDialog.Builder(this).setTitle(label)
                 .setSingleChoiceItems(items, current) { d, i -> onPick(i); d.dismiss(); recreate() }.show()
         }
-        layout.addView(title("Settings"))
+        layout.addView(LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; addView(TextView(this@SettingsActivity).apply { text = "←"; textSize = 24f; setPadding(dp(8),dp(8),dp(16),dp(8)); setOnClickListener { finish() } }); addView(title("Settings")) })
         layout.addView(section("General"))
         layout.addView(row("Theme", arrayOf("System", "Light", "Dark")[prefs.theme]) {
             picker("Theme", arrayOf("System", "Light", "Dark"), prefs.theme) { i ->
@@ -60,27 +61,27 @@ class SettingsActivity : AppCompatActivity() {
             picker("Default repeat", arrayOf("Off","One","All","Shuffle"), prefs.repeatDefault) { i -> prefs.repeatDefault = i }
         })
         layout.addView(Switch(this).apply {
-            text = "Immersive view"; isChecked = prefs.immersive; setPadding(48, 16, 48, 16)
+            text = "Immersive view\nHide system bars"; isChecked = prefs.immersive; setPadding(dp(16), dp(16), dp(16), dp(16)); minimumHeight = dp(60)
             setOnCheckedChangeListener { _, c -> prefs.immersive = c }
         })
         layout.addView(Switch(this).apply {
-            text = "Background play"; isChecked = prefs.backgroundPlay; setPadding(48, 16, 48, 16)
+            text = "Background play\nKeep playing in background"; isChecked = prefs.backgroundPlay; setPadding(dp(16), dp(16), dp(16), dp(16)); minimumHeight = dp(60)
             setOnCheckedChangeListener { _, c -> prefs.backgroundPlay = c }
         })
         layout.addView(Switch(this).apply {
-            text = "Hide fade effect"; isChecked = prefs.hideFade; setPadding(48, 16, 48, 16)
+            text = "Hide fade effect\nRemove bar fade"; isChecked = prefs.hideFade; setPadding(dp(16), dp(16), dp(16), dp(16)); minimumHeight = dp(60)
             setOnCheckedChangeListener { _, c -> prefs.hideFade = c }
         })
         layout.addView(section("Slideshow"))
         layout.addView(row("Animation", "Fade"))
         layout.addView(row("Interval", "Video length"))
         layout.addView(section("About"))
-        layout.addView(row("Version", "1.0.8"))
+        layout.addView(row("Version", try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (_: Exception) { "" }))
         layout.addView(Switch(this).apply {
-            text = "Crash log"; isChecked = prefs.crashLog; setPadding(48, 16, 48, 16)
-            minimumHeight = (48 * resources.displayMetrics.density).toInt()
+            text = "Crash log\nSave crash reports"; isChecked = prefs.crashLog; setPadding(dp(16), dp(16), dp(16), dp(16))
+            minimumHeight = dp(60)
             setOnCheckedChangeListener { _, c -> prefs.crashLog = c }
         })
-        setContentView(ScrollView(this).apply { addView(layout) })
+        setContentView(ScrollView(this).apply { clipToPadding = false; addView(layout) })
     }
 }

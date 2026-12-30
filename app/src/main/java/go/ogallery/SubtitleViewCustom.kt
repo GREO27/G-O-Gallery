@@ -5,13 +5,13 @@ import android.util.AttributeSet
 import android.view.View
 class SubtitleViewCustom @JvmOverloads constructor(c: Context, a: AttributeSet? = null) : View(c, a) {
     var text: String = ""; var textSizeSp = 18f; var color = Color.WHITE
-    var outlineSize = 2; var bgSize = 8; var bgOpacity = 50; var bold = true; var bottomPercent = 8
+    var outlineSize = 2; var bgSize = 8; var bgOpacity = 50; var bold = true; var bottomPercent = 8; var fontFile: String? = null
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     override fun onDraw(canvas: Canvas) {
         if (text.isEmpty()) return
         val d = resources.displayMetrics.density
         paint.textSize = textSizeSp * resources.displayMetrics.scaledDensity
-        paint.typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        paint.typeface = fontFile?.let { try { Typeface.createFromFile(it) } catch (_: Exception) { null } } ?: if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         paint.textAlign = Paint.Align.CENTER
         val lines = text.split("\n")
         val padH = bgSize * 1.5f * d; val padV = bgSize * 0.6f * d
