@@ -11,7 +11,7 @@ class SettingsActivity : AppCompatActivity() {
         val d = resources.displayMetrics.density; fun dp(v:Int)=(v*d).toInt()
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(48), dp(16), dp(48)) }
         fun title(t: String) = TextView(this).apply { text = t; textSize = 24f; setPadding(48, 24, 48, 16) }
-        fun section(t: String) = TextView(this).apply { text = t; textSize = 14f; setPadding(dp(16), dp(20), dp(16), dp(8)); setTextColor(androidx.core.content.ContextCompat.getColor(this@SettingsActivity, android.R.color.holo_blue_light)); typeface = android.graphics.Typeface.DEFAULT_BOLD }
+        fun section(t: String) = TextView(this).apply { text = t; textSize = 17f; setPadding(dp(16), dp(24), dp(16), dp(12)); ; typeface = android.graphics.Typeface.DEFAULT_BOLD }
         fun row(label: String, value: String, click: (() -> Unit)? = null): View {
             val box = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; setPadding(48, 16, 48, 16)

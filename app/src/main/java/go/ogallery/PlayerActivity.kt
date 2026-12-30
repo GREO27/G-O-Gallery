@@ -128,7 +128,7 @@ applyBars(resources.configuration)
     private fun toast(t: String) {
         b.seekToast.text = t; b.seekToast.visibility = View.VISIBLE
         b.seekToast.removeCallbacks(null)
-        b.seekToast.postDelayed({ b.seekToast.visibility = View.GONE }, 150)
+        b.seekToast.postDelayed({ b.seekToast.visibility = View.GONE }, 200)
     }
     private fun topToast(t: String) = toast(t)
 
