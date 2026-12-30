@@ -1,5 +1,7 @@
 package go.ogallery
+import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.*
@@ -56,7 +58,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         b.btnHide.setOnClickListener { toggleSub() }
         b.btnHide.setOnLongClickListener { showSubtitleMenu(); true }
         b.btnMenu.setOnClickListener { showMenu(it) }
-        b.mpvSurface.setOnClickListener { toggleBars() }
+        setupGestures()
         b.seek.addOnChangeListener { _, v, fromUser -> if (fromUser) mpv?.setPropertyDouble("time-pos", v.toDouble()) }
         b.seek.setLabelFormatter { fmt(it.toLong() * 1000) }
         initMpv(); handler.post(progress)
@@ -68,6 +70,10 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             setOptionString("hwdec", hwdec()); setOptionString("sub-auto", "fuzzy")
             setOptionString("embeddedfonts", "yes"); setOptionString("sub-ass-override", "no")
             setOptionString("sid", "no"); setOptionString("keep-open", "yes")
+            setOptionString("cache", "no"); setOptionString("demuxer-readahead-secs", "2")
+            setOptionString("hr-seek", "no"); setOptionString("hr-seek-framedrop", "yes")
+            setOptionString("vd-lavc-fast", "yes"); setOptionString("sub-use-margins", "yes")
+            setOptionString("sub-scale-by-window", "no")
             init(); addObserver(this@PlayerActivity)
         }
         b.mpvSurface.holder.addCallback(object : SurfaceHolder.Callback {
@@ -133,22 +139,63 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     }
     private fun applySubStyle(codec: String = "") {
         val rich = codec.lowercase() in listOf("ass","ssa","ttml","xml") || externalSub?.let { File(it).extension.lowercase() in listOf("ass","ssa","ttml","xml") } == true
+        val metrics = resources.displayMetrics
+        val minSideDp = minOf(metrics.widthPixels, metrics.heightPixels) / metrics.density
         mpv?.apply {
+            setPropertyString("sub-use-margins", "yes")
+            setPropertyString("sub-scale-by-window", "no")
             if (rich) { setPropertyString("sub-ass-override", "no"); setPropertyString("embeddedfonts", "yes") }
             else {
                 setPropertyString("sub-ass-override", "force")
-                setPropertyDouble("sub-scale", prefs.subSize / 18.0)
-                setPropertyInt("sub-pos", 100 - prefs.subBottom)
-                setPropertyString("sub-bold", if (prefs.subBold) "yes" else "no")
-                setPropertyDouble("sub-border-size", prefs.subOutlineSize.toDouble())
-                setPropertyString("sub-color", arrayOf("#FFFFFF","#FFFF00","#00FFFF","#00FF00")[prefs.subColor])
-                fontPath?.let { setPropertyString("sub-fonts-dir", File(it).parent ?: "") }
+                setPropertyDouble("sub-font-size", prefs.subSize * minSideDp / 360.0)
+                setPropertyInt("sub-pos", (100 - prefs.subBottom).coerceIn(0, 100))
+                setPropertyString("sub-bold", if (prefs.subBold || prefs.subBoldSize > 0) "yes" else "no")
+                val border = if (prefs.subOutline || prefs.subOutlineSize > 0) (prefs.subOutlineSize * 0.6).coerceIn(0.5, 6.0) else 0.0
+                setPropertyDouble("sub-border-size", border + prefs.subBgSize * 0.1)
+                setPropertyString("sub-border-style", if (prefs.subBgOpacity > 0 || prefs.subBgSize > 0) "opaque-box" else "outline-and-shadow")
+                val alpha = (prefs.subBgOpacity * 255 / 100).toString(16).padStart(2, '0').uppercase()
+                setPropertyString("sub-back-color", "#${alpha}000000")
+                setPropertyString("sub-color", arrayOf("#FFFFFFFF","#FFFFFF00","#FF00FFFF","#FF00FF00")[prefs.subColor])
+                fontPath?.let { setPropertyString("sub-fonts-dir", File(it).parent ?: ""); setPropertyString("sub-font", File(it).nameWithoutExtension) }
+            }
+        }
+    }
+    private fun setupGestures() {
+        var downX = 0f; var downY = 0f; var downTime = 0L; var lastTap = 0L; var holding = false
+        val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        b.gestureView.setOnTouchListener { v, e ->
+            when (e.action) {
+                MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y; downTime = System.currentTimeMillis()
+                    if (prefs.holdSpeed && (e.x < v.width * 0.25f || e.x > v.width * 0.75f)) {
+                        handler.postDelayed({ holding = true; mpv?.setPropertyDouble("speed", 2.0); toast("2x") }, 400)
+                    }; true }
+                MotionEvent.ACTION_MOVE -> {
+                    val dy = downY - e.y
+                    if (kotlin.math.abs(dy) > 80) {
+                        if (e.x > v.width / 2) audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, if (dy > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, 0)
+                        else { val lp = window.attributes; lp.screenBrightness = (lp.screenBrightness + if (dy > 0) 0.05f else -0.05f).coerceIn(0.01f, 1f); window.attributes = lp }
+                        downY = e.y
+                    }; true }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    handler.removeCallbacksAndMessages(null); handler.post(progress)
+                    if (holding) { holding = false; mpv?.setPropertyDouble("speed", speed.toDouble()); toast("${speed}x"); return@setOnTouchListener true }
+                    val now = System.currentTimeMillis(); val quick = now - downTime < 300
+                    if (quick && prefs.tapSide && e.x < v.width * 0.05f) move(-1)
+                    else if (quick && prefs.tapSide && e.x > v.width * 0.95f) move(1)
+                    else if (quick && now - lastTap < 350) {
+                        if (e.x in v.width * 0.05f..v.width * 0.20f) { mpv?.command(arrayOf("seek", (-prefs.tapSeconds).toString(), "relative")); toast("-${prefs.tapSeconds}s") }
+                        else if (e.x in v.width * 0.80f..v.width * 0.95f) { mpv?.command(arrayOf("seek", prefs.tapSeconds.toString(), "relative")); toast("+${prefs.tapSeconds}s") }
+                        else toggleBars()
+                        lastTap = 0
+                    } else if (quick) { lastTap = now; handler.postDelayed({ if (lastTap == now) toggleBars() }, 360) }
+                    true }
+                else -> true
             }
         }
     }
     private fun showMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
-        listOf("Rename","Speed","Aspect ratio","Change orientation","Slideshow","Decoder: ${decoderLabel()}").forEach { menu.menu.add(it) }
+        listOf("Rename","Speed","Aspect ratio","Change orientation","Slideshow","Decoder: ${decoderLabel()} (aktif: ${mpv?.getPropertyString("hwdec-current") ?: hwdec()})").forEach { menu.menu.add(it) }
         menu.setOnMenuItemClickListener {
             when (it.title.toString().substringBefore(':')) {
                 "Rename" -> rename(); "Speed" -> speedPicker(); "Aspect ratio" -> aspectPicker()
@@ -161,11 +208,20 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     private fun decoderPicker() {
         val labels = arrayOf("HW (Hardware saja)","HW+ (Auto + fallback)","SW (Software)"); val values = arrayOf("hw","hw_plus","sw")
         MaterialAlertDialogBuilder(this).setTitle("Decoder").setSingleChoiceItems(labels, values.indexOf(decoderMode ?: prefs.defaultDecoder)) { d, i ->
-            decoderMode = values[i]; mpv?.setPropertyString("hwdec", hwdec()); toast("Decoder: ${labels[i]}"); d.dismiss()
+            decoderMode = values[i]
+            val pos = mpv?.getPropertyDouble("time-pos") ?: 0.0
+            val paused = mpv?.getPropertyBoolean("pause") ?: false
+            mpv?.setPropertyString("hwdec", hwdec())
+            mpv?.command(arrayOf("loadfile", paths[index], "replace"))
+            handler.postDelayed({
+                mpv?.setPropertyDouble("time-pos", pos); mpv?.setPropertyBoolean("pause", paused)
+                toast("Decoder: ${decoderLabel()} (aktif: ${mpv?.getPropertyString("hwdec-current") ?: hwdec()})")
+            }, 600)
+            d.dismiss()
         }.show()
     }
     private fun speedPicker() {
-        val values = floatArrayOf(0.5f,0.75f,1f,1.25f,1.5f,2f)
+        val values = floatArrayOf(0.25f,0.5f,0.75f,1f,1.25f,1.5f,2f,2.5f,3f)
         MaterialAlertDialogBuilder(this).setTitle("Speed").setSingleChoiceItems(values.map { "${it}x" }.toTypedArray(), values.toList().indexOf(speed)) { d, i ->
             speed = values[i]; mpv?.setPropertyDouble("speed", speed.toDouble()); d.dismiss()
         }.show()
@@ -191,22 +247,43 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     }
     private fun showSubtitleCustomize() {
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48,24,48,24) }
+        layout.addView(com.google.android.material.button.MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = "Custom font"; isAllCaps = false; cornerRadius = (24 * resources.displayMetrics.density).toInt()
+            setOnClickListener { pickFile(4102) }
+        })
         fun slider(label: String, min: Int, max: Int, value: Int, set: (Int) -> Unit) {
-            val tv = TextView(this).apply { text = "$label: $value" }; layout.addView(tv)
+            val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0,(12*resources.displayMetrics.density).toInt(),0,0) }
+            val tv = TextView(this).apply { text = value.toString(); gravity = Gravity.END; layoutParams = LinearLayout.LayoutParams(0,-2,1f) }
+            header.addView(TextView(this).apply { text = label }); header.addView(tv); layout.addView(header)
             layout.addView(SeekBar(this).apply { this.max = max - min; progress = value - min
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(s: SeekBar?, p: Int, f: Boolean) { val v = p + min; tv.text = "$label: $v"; set(v); applySubStyle() }
+                    override fun onProgressChanged(s: SeekBar?, p: Int, f: Boolean) { val v=p+min; tv.text=v.toString(); set(v); applySubStyle() }
                     override fun onStartTrackingTouch(s: SeekBar?) {}; override fun onStopTrackingTouch(s: SeekBar?) {}
                 }) })
         }
-        layout.addView(Button(this).apply { text = "Custom font"; setOnClickListener { pickFile(4102) } })
         slider("Size",10,40,prefs.subSize){prefs.subSize=it}
         slider("Bottom distance (%)",0,40,prefs.subBottom){prefs.subBottom=it}
         slider("Bold size",0,3,prefs.subBoldSize){prefs.subBoldSize=it}
         slider("Outline size",0,10,prefs.subOutlineSize){prefs.subOutlineSize=it}
         slider("Background size",0,30,prefs.subBgSize){prefs.subBgSize=it}
         slider("Background opacity (%)",0,100,prefs.subBgOpacity){prefs.subBgOpacity=it}
-        MaterialAlertDialogBuilder(this).setTitle("Atur subtitle").setView(ScrollView(this).apply{addView(layout)}).setPositiveButton("OK",null).show()
+        layout.addView(LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+            addView(CheckBox(this@PlayerActivity).apply { text="Bold"; isChecked=prefs.subBold; layoutParams=LinearLayout.LayoutParams(0,-2,1f)
+                setOnCheckedChangeListener{_,c->prefs.subBold=c;applySubStyle()} })
+            addView(CheckBox(this@PlayerActivity).apply { text="Outline"; isChecked=prefs.subOutline; layoutParams=LinearLayout.LayoutParams(0,-2,1f)
+                setOnCheckedChangeListener{_,c->prefs.subOutline=c;applySubStyle()} })
+        })
+        layout.addView(TextView(this).apply { text = "Color" })
+        layout.addView(LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
+            arrayOf("White","Yellow","Cyan","Green").forEachIndexed { pos, name ->
+                addView(com.google.android.material.chip.Chip(this@PlayerActivity).apply {
+                    text=name; isCheckable=true; isChecked=prefs.subColor==pos
+                    setOnClickListener { prefs.subColor=pos; applySubStyle()
+                        for (j in 0 until (parent as LinearLayout).childCount) ((parent as LinearLayout).getChildAt(j) as com.google.android.material.chip.Chip).isChecked = j==pos }
+                })
+            }
+        })
+        MaterialAlertDialogBuilder(this).setTitle("Atur subtitle").setView(ScrollView(this).apply{addView(layout)}).setPositiveButton("OK"){_,_->applySubStyle()}.show()
     }
     private fun pickFile(code: Int) { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type="*/*" }, code) }
     @Deprecated("Deprecated") override fun onActivityResult(req: Int, res: Int, data: Intent?) {
@@ -231,7 +308,9 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     }
     private fun applyBars(c: Configuration) {
         val land = c.orientation == Configuration.ORIENTATION_LANDSCAPE; val d = resources.displayMetrics.density
-        b.topBar.setPadding((8*d).toInt(), ((if(land)6 else 50)*d).toInt(), (8*d).toInt(), 0)
+        val insetTop = ViewCompat.getRootWindowInsets(b.root)?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout())?.top ?: 0
+        val topPad = if (land) (6*d).toInt() else maxOf(insetTop, (28*d).toInt()) + (4*d).toInt()
+        b.topBar.setPadding((8*d).toInt(), topPad, (8*d).toInt(), 0)
         b.bottomBar.setPadding(((if(land)4 else 16)*d).toInt(),0,((if(land)4 else 16)*d).toInt(),((if(land)4 else 16)*d).toInt())
     }
     private fun setupInsets() {
@@ -254,7 +333,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
     }
-    override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); applyBars(c); ViewCompat.requestApplyInsets(b.root); applyImmersive() }
+    override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); applyBars(c); applySubStyle(); ViewCompat.requestApplyInsets(b.root); applyImmersive() }
     override fun onResume() { super.onResume(); applyImmersive() }
     override fun onPause() { super.onPause(); if (!prefs.backgroundPlay) mpv?.setPropertyBoolean("pause", true) }
     override fun onDestroy() { slideshow?.let{handler.removeCallbacks(it)}; handler.removeCallbacks(progress); mpv?.removeObserver(this); mpv?.destroy(); mpv=null; super.onDestroy() }
