@@ -29,6 +29,9 @@ class DoomscrollActivity : AppCompatActivity() {
     private var muted = false
     private var currentPos = 0
     private var attachedView: PlayerView? = null
+    private var attachedThumb: android.widget.ImageView? = null
+    private val thumbPool = java.util.concurrent.Executors.newFixedThreadPool(2)
+    private val thumbCache = mutableMapOf<String, android.graphics.Bitmap>()
     private val handler = Handler(Looper.getMainLooper())
 
     private val progressRunnable = object : Runnable {
@@ -64,13 +67,13 @@ class DoomscrollActivity : AppCompatActivity() {
         val layoutManager = LinearLayoutManager(this, LinearLayoutManager.VERTICAL, false)
         b.pager.layoutManager = layoutManager
         b.pager.adapter = VideoAdapter()
-        PagerSnapHelper().attachToRecyclerView(b.pager)
+        val snapHelper = PagerSnapHelper()
+        snapHelper.attachToRecyclerView(b.pager)
         b.pager.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
-                if (newState == RecyclerView.SCROLL_STATE_IDLE) {
-                    val pos = layoutManager.findFirstVisibleItemPosition()
-                    if (pos >= 0 && pos != currentPos) playAt(pos)
-                }
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                val snapView = snapHelper.findSnapView(layoutManager) ?: return
+                val newPos = recyclerView.getChildAdapterPosition(snapView)
+                if (newPos >= 0 && newPos != currentPos) playAt(newPos)
             }
         })
         b.btnBack.setOnClickListener { finish() }
@@ -114,6 +117,16 @@ class DoomscrollActivity : AppCompatActivity() {
             .setMediaSourceFactory(sources)
             .build()
         created.repeatMode = Player.REPEAT_MODE_ONE
+        created.addListener(object : Player.Listener {
+            override fun onRenderedFirstFrame() {
+                if (created == player) attachedThumb?.visibility = android.view.View.GONE
+            }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (created == player) {
+                    b.btnPlayPause.setImageResource(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
+                }
+            }
+        })
         return created
     }
 
@@ -138,6 +151,8 @@ class DoomscrollActivity : AppCompatActivity() {
         currentPos = pos
         val holder = b.pager.findViewHolderForAdapterPosition(pos) as? VideoAdapter.H ?: return
         val usePreloaded = preloadPlayer != null && preloadPos == pos
+        attachedThumb?.visibility = android.view.View.VISIBLE
+        player?.pause()
         attachedView?.player = null
         if (usePreloaded) {
             val old = player
@@ -151,9 +166,11 @@ class DoomscrollActivity : AppCompatActivity() {
             preloadPos = -1
         }
         attachedView = holder.bind.playerView
+        attachedThumb = holder.bind.thumb
+        attachedThumb?.visibility = android.view.View.VISIBLE
         holder.bind.playerView.visibility = android.view.View.VISIBLE
         holder.bind.playerView.player = player
-        b.title.text = File(paths[pos]).name
+        b.title.text = File(paths[pos]).name.substringBeforeLast('.')
         b.seek.progress = 0
         b.time.text = "00:00 / 00:00"
         player?.volume = if (muted) 0f else 1f
@@ -167,6 +184,26 @@ class DoomscrollActivity : AppCompatActivity() {
         player?.play()
         preloadNext(pos + 1)
         b.btnPlayPause.setImageResource(R.drawable.ic_pause)
+    }
+
+    private fun loadThumb(path: String, iv: android.widget.ImageView) {
+        iv.tag = path
+        iv.visibility = android.view.View.VISIBLE
+        thumbCache[path]?.let { iv.setImageBitmap(it); return }
+        iv.setImageBitmap(null)
+        thumbPool.execute {
+            val bmp = try {
+                val r = android.media.MediaMetadataRetriever()
+                r.setDataSource(path)
+                val frame = r.getFrameAtTime(1000000)
+                r.release()
+                frame?.let { android.graphics.Bitmap.createScaledBitmap(it, 360, 640, true) }
+            } catch (_: Exception) { null }
+            if (bmp != null) {
+                synchronized(thumbCache) { thumbCache[path] = bmp }
+                runOnUiThread { if (iv.tag == path) iv.setImageBitmap(bmp) }
+            }
+        }
     }
 
     private fun fmt(ms: Long): String {
@@ -197,6 +234,7 @@ class DoomscrollActivity : AppCompatActivity() {
             H(ItemDoomscrollVideoBinding.inflate(layoutInflater, p, false))
         override fun getItemCount() = paths.size
         override fun onBindViewHolder(h: H, i: Int) {
+            loadThumb(paths[i], h.bind.thumb)
             if (i != currentPos && h.bind.playerView == attachedView) {
                 h.bind.playerView.player = null
                 attachedView = null
