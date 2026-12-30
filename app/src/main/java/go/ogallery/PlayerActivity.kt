@@ -25,6 +25,7 @@ class PlayerActivity : AppCompatActivity() {
     private var repeatMode = -1
     private val handler = Handler(Looper.getMainLooper())
     private var externalSub: String? = null
+    private var lastCues: List<androidx.media3.common.text.Cue> = emptyList()
     private var subEnabled = true
     private var lastTap = 0L
     private var lastTapX = 0f
@@ -161,6 +162,7 @@ class PlayerActivity : AppCompatActivity() {
             override fun onCues(cueGroup: CueGroup) {
                 val sv = b.playerView.subtitleView ?: return
                 if (!subEnabled) { sv.setCues(emptyList()); return }
+                lastCues = cueGroup.cues
                 sv.setCues(cueGroup.cues.map { cue ->
                     cue.buildUpon()
                         .setTextAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
@@ -191,6 +193,19 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     fun applySubStyle() {
+        val sv0 = b.playerView.subtitleView
+        if (sv0 != null && lastCues.isNotEmpty() && subEnabled) {
+            sv0.setCues(lastCues.map { cue ->
+                cue.buildUpon()
+                    .setTextAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+                    .setPosition(0.5f)
+                    .setPositionAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_MIDDLE)
+                    .setSize((0.5f + prefs.subBgSize / 80f).coerceAtMost(1f))
+                    .setLine(1f - prefs.subBottom / 100f, androidx.media3.common.text.Cue.LINE_TYPE_FRACTION)
+                    .setLineAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_END)
+                    .build()
+            })
+        }
         val sv = b.playerView.subtitleView ?: return
         sv.setApplyEmbeddedStyles(false)
         sv.setApplyEmbeddedFontSizes(false)
