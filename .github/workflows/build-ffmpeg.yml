@@ -16,4 +16,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: nextlib-custom-aar
-          path: custom-aar/nextlib-custom.aar
+          path: custom-aar/*.aar
