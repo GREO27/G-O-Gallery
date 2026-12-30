@@ -66,7 +66,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     private fun initMpv() {
         mpv = MPVLib.create(this)
         mpv?.apply {
-            setOptionString("vo", "gpu"); setOptionString("gpu-context", "android")
+            setOptionString("ao", "audiotrack,opensles"); setOptionString("vo", "gpu"); setOptionString("gpu-context", "android")
             setOptionString("hwdec", hwdec()); setOptionString("sub-auto", "fuzzy")
             setOptionString("embeddedfonts", "yes"); setOptionString("sub-ass-override", "no")
             setOptionString("sid", "no"); setOptionString("keep-open", "yes")
@@ -147,11 +147,12 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             if (rich) { setPropertyString("sub-ass-override", "no"); setPropertyString("embeddedfonts", "yes") }
             else {
                 setPropertyString("sub-ass-override", "force")
-                setPropertyDouble("sub-font-size", prefs.subSize * minSideDp / 360.0)
+                setPropertyString("sub-font-size", (prefs.subSize * minSideDp / 360.0).toString())
                 setPropertyInt("sub-pos", (100 - prefs.subBottom).coerceIn(0, 100))
                 setPropertyString("sub-bold", if (prefs.subBold || prefs.subBoldSize > 0) "yes" else "no")
-                val border = if (prefs.subOutline || prefs.subOutlineSize > 0) (prefs.subOutlineSize * 0.6).coerceIn(0.5, 6.0) else 0.0
-                setPropertyDouble("sub-border-size", border + prefs.subBgSize * 0.1)
+                val border = if (prefs.subOutline || prefs.subOutlineSize > 0) prefs.subOutlineSize * 0.8 else 0.0
+                setPropertyString("sub-border-size", border.toString())
+                setPropertyString("sub-shadow-offset", (if (prefs.subBgSize > 0 && prefs.subBgOpacity > 0) prefs.subBgSize * 0.5 else 0.0).toString())
                 setPropertyString("sub-border-style", if (prefs.subBgOpacity > 0 || prefs.subBgSize > 0) "opaque-box" else "outline-and-shadow")
                 val alpha = (prefs.subBgOpacity * 255 / 100).toString(16).padStart(2, '0').uppercase()
                 setPropertyString("sub-back-color", "#${alpha}000000")
@@ -239,11 +240,20 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         }.setNegativeButton("Cancel", null).show()
     }
     private fun slideshowDialog() {
-        MaterialAlertDialogBuilder(this).setTitle("Slideshow").setMessage("Mulai slideshow?").setPositiveButton("Mulai") { _, _ ->
-            slideshow?.let { handler.removeCallbacks(it) }
-            val r = object : Runnable { override fun run() { move(1); handler.postDelayed(this, 10000) } }
-            slideshow = r; handler.postDelayed(r, 10000)
-        }.setNegativeButton("Batal", null).show()
+        val anims = arrayOf("Fade","Slide","None"); val intervals = arrayOf("Video length","5 seconds","10 seconds","30 seconds","60 seconds")
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48,24,48,24) }
+        layout.addView(TextView(this).apply { text = "Animation" })
+        anims.forEachIndexed { i, name -> layout.addView(RadioButton(this).apply { text=name; isChecked=prefs.slideshowAnim==i; setOnClickListener{prefs.slideshowAnim=i} }) }
+        layout.addView(TextView(this).apply { text = "Interval" })
+        intervals.forEachIndexed { i, name -> layout.addView(RadioButton(this).apply { text=name; isChecked=prefs.slideshowInterval==i; setOnClickListener{prefs.slideshowInterval=i} }) }
+        MaterialAlertDialogBuilder(this).setTitle("Slideshow").setView(ScrollView(this).apply{addView(layout)})
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Mulai") { _, _ ->
+                slideshow?.let { handler.removeCallbacks(it) }
+                val delay = longArrayOf(10000,5000,10000,30000,60000)[prefs.slideshowInterval]
+                val r = object : Runnable { override fun run() { move(1); handler.postDelayed(this, delay) } }
+                slideshow = r; handler.postDelayed(r, delay); toast("Slideshow")
+            }.show()
     }
     private fun showSubtitleCustomize() {
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48,24,48,24) }
@@ -309,7 +319,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     private fun applyBars(c: Configuration) {
         val land = c.orientation == Configuration.ORIENTATION_LANDSCAPE; val d = resources.displayMetrics.density
         val insetTop = ViewCompat.getRootWindowInsets(b.root)?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout())?.top ?: 0
-        val topPad = if (land) (6*d).toInt() else maxOf(insetTop, (28*d).toInt()) + (4*d).toInt()
+        val topPad = if (land) (6*d).toInt() else maxOf(insetTop, (24*d).toInt()) + (4*d).toInt()
         b.topBar.setPadding((8*d).toInt(), topPad, (8*d).toInt(), 0)
         b.bottomBar.setPadding(((if(land)4 else 16)*d).toInt(),0,((if(land)4 else 16)*d).toInt(),((if(land)4 else 16)*d).toInt())
     }
@@ -342,7 +352,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     override fun eventProperty(name: String, value: Double) {}
     override fun eventProperty(name: String, value: Boolean) {}
     override fun eventProperty(name: String, value: String) {}
-    override fun event(eventId: Int) { runOnUiThread { if (mpv?.getPropertyBoolean("eof-reached") == true) when(repeatMode){2->move(1);3->{index=paths.indices.random();loadCurrent()}} } }
+    override fun event(eventId: Int) { runOnUiThread { applySubStyle(); if (mpv?.getPropertyBoolean("eof-reached") == true) when(repeatMode){2->move(1);3->{index=paths.indices.random();loadCurrent()}} } }
     private fun toast(msg: String) { b.seekToast.text=msg; b.seekToast.visibility=View.VISIBLE; handler.postDelayed({b.seekToast.visibility=View.GONE},400) }
     private fun fmt(ms: Long): String { val s=ms/1000; return "%02d:%02d".format(s/60,s%60) }
 }

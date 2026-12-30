@@ -11,7 +11,7 @@ class DoomscrollActivity : AppCompatActivity() {
     private var mpv: MPVLib? = null
     private var paths: List<String> = emptyList()
     private var current = 0
-    private var muted = true
+    private var muted = false
     private val handler = Handler(Looper.getMainLooper())
     private val progress = object : Runnable { override fun run() {
         val pos = mpv?.getPropertyDouble("time-pos") ?: 0.0; val dur = mpv?.getPropertyDouble("duration") ?: 0.0
@@ -23,6 +23,8 @@ class DoomscrollActivity : AppCompatActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= 28) window.attributes.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         paths = intent.getStringArrayListExtra("paths") ?: emptyList()
+        val d = resources.displayMetrics.density
+        b.header.setPadding((8*d).toInt(), (28*d).toInt(), (8*d).toInt(), 0)
         b.pager.layoutManager = LinearLayoutManager(this)
         b.pager.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             override fun onCreateViewHolder(p: ViewGroup, t: Int) = object : RecyclerView.ViewHolder(View(p.context).apply {
@@ -47,7 +49,7 @@ class DoomscrollActivity : AppCompatActivity() {
         }
         b.btnPrevVideo.setOnClickListener { go(current - 1) }
         b.btnNextVideo.setOnClickListener { go(current + 1) }
-        b.btnMute.setOnClickListener { muted = !muted; mpv?.setPropertyBoolean("mute", muted) }
+        b.btnMute.setOnClickListener { muted = !muted; mpv?.setPropertyString("mute", if (muted) "yes" else "no"); mpv?.setPropertyDouble("volume", 100.0) }
         b.seek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: android.widget.SeekBar?, p: Int, fromUser: Boolean) {
                 if (fromUser) { val dur = mpv?.getPropertyDouble("duration") ?: 0.0; mpv?.setPropertyDouble("time-pos", dur * p / 1000) }
@@ -57,7 +59,7 @@ class DoomscrollActivity : AppCompatActivity() {
         })
         mpv = MPVLib.create(this)
         mpv?.apply {
-            setOptionString("vo","gpu"); setOptionString("gpu-context","android")
+            setOptionString("ao","audiotrack,opensles"); setOptionString("vo","gpu"); setOptionString("gpu-context","android")
             setOptionString("hwdec","mediacodec-copy"); setOptionString("loop-file","inf")
             setOptionString("sid","no"); init()
         }
@@ -73,7 +75,7 @@ class DoomscrollActivity : AppCompatActivity() {
         if (paths.isEmpty()) return
         b.title.text = File(paths[current]).nameWithoutExtension
         mpv?.command(arrayOf("loadfile", paths[current], "replace"))
-        mpv?.setPropertyBoolean("mute", muted); mpv?.setPropertyBoolean("pause", false)
+        mpv?.setPropertyString("mute", if (muted) "yes" else "no"); mpv?.setPropertyDouble("volume", 100.0); mpv?.setPropertyBoolean("pause", false)
         b.btnPlayPause.setImageResource(R.drawable.ic_pause)
     }
     private fun fmt(sec: Double): String { val s = sec.toLong(); return "%02d:%02d".format(s/60,s%60) }
