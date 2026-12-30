@@ -65,10 +65,14 @@ object SubtitleSupport {
 
     fun renderersFactory(context: Context, mode: String, offsetMs: () -> Int): DefaultRenderersFactory {
         val factory: DefaultRenderersFactory = when (mode) {
-            "hw" -> DefaultRenderersFactory(context)
-            "sw" -> FFmpegOnlyRenderersFactory(context)
-            else -> NextRenderersFactory(context).apply {
+            "hw" -> DefaultRenderersFactory(context).apply {
+                setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
+            }
+            "sw" -> NextRenderersFactory(context).apply {
                 setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+            }
+            else -> NextRenderersFactory(context).apply {
+                setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             }
         }
         return OffsetRenderersFactory(context, factory, offsetMs)

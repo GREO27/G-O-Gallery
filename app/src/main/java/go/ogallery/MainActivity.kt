@@ -324,6 +324,12 @@ class MainActivity : AppCompatActivity() {
         sw("Swipe down to refresh", prefs.swipeRefresh) { prefs.swipeRefresh = it }
         divider()
         row("Default sort", arrayOf("Date", "Name", "Size", "Duration")[prefs.sort]) { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Default sort").setSingleChoiceItems(arrayOf("Date","Name","Size","Duration"), prefs.sort) { d, i -> prefs.sort = i; prefs.folderSorts = ""; prefs.folderOrder = ""; d.dismiss(); load() }.show() }
+        row("Default decoder", when (prefs.defaultDecoder) { "hw" -> "HW"; "sw" -> "SW"; else -> "HW+" }) {
+            val labels = arrayOf("HW (Hardware saja)", "HW+ (Auto + fallback FFmpeg)", "SW (Software / FFmpeg)")
+            val values = arrayOf("hw", "hw_plus", "sw")
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Default decoder")
+                .setSingleChoiceItems(labels, values.indexOf(prefs.defaultDecoder).coerceAtLeast(0)) { d, i -> prefs.defaultDecoder = values[i]; d.dismiss() }.show()
+        }
         row("Refresh files") { load() }
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Settings").setView(ScrollView(this).apply { addView(layout) }).setPositiveButton("Oke", null).show()
     }

@@ -30,6 +30,7 @@ class PlayerActivity : AppCompatActivity() {
     private var lastTap = 0L
     private var lastTapX = 0f
     private var fontPath: String? = null
+    private var decoderMode: String? = null
 
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
@@ -184,7 +185,7 @@ class PlayerActivity : AppCompatActivity() {
         if (next in paths.indices) { index = next; start() }
     }
 
-    private fun start() {
+    private fun start(resumePosition: Long = 0L, resumePlay: Boolean = true, resumeSpeed: Float = 1f) {
         val path = currentPath()
         if (path.isEmpty()) return
         b.title.text = File(path).name
@@ -198,12 +199,17 @@ class PlayerActivity : AppCompatActivity() {
         }
         val exo = ExoPlayer.Builder(this)
             .setTrackSelector(trackSelector)
-            .setRenderersFactory(SubtitleSupport.renderersFactory(this, "hw+") { 0 })
+            .setRenderersFactory(SubtitleSupport.renderersFactory(this, decoderMode ?: prefs.defaultDecoder) { 0 })
             .setMediaSourceFactory(sources)
             .build()
         player = exo
         b.playerView.player = exo
-        b.playerView.subtitleView?.visibility = View.GONE
+        b.playerView.subtitleView?.apply {
+            setApplyEmbeddedStyles(prefs.subUseEmbeddedStyle)
+            setApplyEmbeddedFontSizes(prefs.subUseEmbeddedStyle)
+            visibility = if (prefs.subUseEmbeddedStyle && subEnabled) View.VISIBLE else View.GONE
+        }
+        b.subCustom.visibility = if (prefs.subUseEmbeddedStyle) View.GONE else View.VISIBLE
         val builder = MediaItem.Builder().setUri(Uri.fromFile(File(path)))
         externalSub?.let { java.io.File(it) }?.takeIf { it.exists() }?.let { sub ->
             val mime = when (sub.extension.lowercase()) {
@@ -237,7 +243,10 @@ class PlayerActivity : AppCompatActivity() {
         })
         applyRepeat()
         exo.prepare()
-        exo.play()
+        if (resumePosition > 0) exo.seekTo(resumePosition)
+        exo.setPlaybackSpeed(resumeSpeed)
+        exo.playWhenReady = resumePlay
+        if (resumePlay) exo.play()
         b.btnPlay.setImageResource(R.drawable.ic_pause)
     }
 
@@ -289,7 +298,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun showMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
-        listOf("Rename", "Speed", "Aspect ratio", "Change orientation", "Slideshow").forEach { menu.menu.add(it) }
+        listOf("Rename", "Speed", "Aspect ratio", "Change orientation", "Slideshow", "Decoder (" + when (decoderMode ?: prefs.defaultDecoder) { "hw" -> "HW"; "sw" -> "SW"; else -> "HW+" } + ")").forEach { menu.menu.add(it) }
         menu.setOnMenuItemClickListener {
             when (it.title) {
                 "Rename" -> {
@@ -343,7 +352,20 @@ class PlayerActivity : AppCompatActivity() {
                         }.show()
                 }
                 "Slideshow" -> showSlideshowSettings()
-                else -> toast(it.title.toString())
+                else -> if (it.title.toString().startsWith("Decoder")) {
+                    val labels = arrayOf("HW (Hardware)", "HW+ (Auto / Fallback)", "SW (Software / FFmpeg)")
+                    val values = arrayOf("hw", "hw_plus", "sw")
+                    com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Decoder")
+                        .setSingleChoiceItems(labels, values.indexOf(decoderMode ?: prefs.defaultDecoder).coerceAtLeast(0)) { d, i ->
+                            d.dismiss()
+                            val pos = player?.currentPosition ?: 0L
+                            val play = player?.playWhenReady ?: true
+                            val speed = player?.playbackParameters?.speed ?: 1f
+                            decoderMode = values[i]
+                            start(pos, play, speed)
+                            toast("Decoder: " + labels[i])
+                        }.show()
+                }
             }
             true
         }
@@ -497,6 +519,18 @@ class PlayerActivity : AppCompatActivity() {
             text = "Custom font"; isAllCaps = false
             cornerRadius = (24 * resources.displayMetrics.density).toInt()
             setOnClickListener { pickFile(4102) }
+        })
+        layout.addView(android.widget.Switch(this).apply {
+            text = "Gunakan gaya asli subtitle (.ass / XML)"; isChecked = prefs.subUseEmbeddedStyle
+            setOnCheckedChangeListener { _, c ->
+                prefs.subUseEmbeddedStyle = c
+                b.playerView.subtitleView?.apply {
+                    setApplyEmbeddedStyles(c); setApplyEmbeddedFontSizes(c)
+                    visibility = if (c && subEnabled) View.VISIBLE else View.GONE
+                }
+                b.subCustom.visibility = if (c) View.GONE else View.VISIBLE
+                applySubStyle()
+            }
         })
         slider("Size", 10, 40, prefs.subSize) { prefs.subSize = it }
         slider("Bottom distance (%)", 0, 40, prefs.subBottom) { prefs.subBottom = it }
