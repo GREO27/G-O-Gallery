@@ -22,15 +22,12 @@ import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
 import java.io.File
 
 object SubtitleSupport {
-    val extensions = listOf("srt", "vtt", "ass", "ssa", "ttml", "xml", "pgs", "sup", "dvb", "sub")
+    val extensions = listOf("srt", "vtt", "ass", "ssa", "ttml")
 
     fun mimeFor(ext: String): String = when (ext.lowercase()) {
         "vtt" -> MimeTypes.TEXT_VTT
         "ass", "ssa" -> MimeTypes.TEXT_SSA
-        "ttml", "xml" -> MimeTypes.APPLICATION_TTML
-        "pgs", "sup" -> MimeTypes.APPLICATION_PGS
-        "dvb" -> MimeTypes.APPLICATION_DVBSUBS
-        "sub" -> MimeTypes.APPLICATION_VOBSUB
+        "ttml" -> MimeTypes.APPLICATION_TTML
         else -> MimeTypes.APPLICATION_SUBRIP
     }
 
@@ -68,15 +65,13 @@ object SubtitleSupport {
 
     fun renderersFactory(context: Context, mode: String, offsetMs: () -> Int): DefaultRenderersFactory {
         val factory: DefaultRenderersFactory = when (mode) {
-            "hw" -> DefaultRenderersFactory(context).apply {
-                setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
-            }
+            "hw" -> DefaultRenderersFactory(context)
             "sw" -> FFmpegOnlyRenderersFactory(context)
             else -> NextRenderersFactory(context).apply {
-                setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+                setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
             }
         }
-        return if (offsetMs() == 0) factory else OffsetRenderersFactory(context, factory, offsetMs)
+        return OffsetRenderersFactory(context, factory, offsetMs)
     }
 }
 

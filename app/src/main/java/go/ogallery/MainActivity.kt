@@ -324,12 +324,6 @@ class MainActivity : AppCompatActivity() {
         sw("Swipe down to refresh", prefs.swipeRefresh) { prefs.swipeRefresh = it }
         divider()
         row("Default sort", arrayOf("Date", "Name", "Size", "Duration")[prefs.sort]) { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Default sort").setSingleChoiceItems(arrayOf("Date","Name","Size","Duration"), prefs.sort) { d, i -> prefs.sort = i; prefs.folderSorts = ""; prefs.folderOrder = ""; d.dismiss(); load() }.show() }
-        row("Default decoder", when (prefs.defaultDecoder) { "hw" -> "HW"; "sw" -> "SW"; else -> "HW+" }) {
-            val labels = arrayOf("HW (Hardware saja)", "HW+ (Auto + fallback FFmpeg)", "SW (Software / FFmpeg)")
-            val values = arrayOf("hw", "hw_plus", "sw")
-            com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Default decoder")
-                .setSingleChoiceItems(labels, values.indexOf(prefs.defaultDecoder).coerceAtLeast(0)) { d, i -> prefs.defaultDecoder = values[i]; d.dismiss() }.show()
-        }
         row("Refresh files") { load() }
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Settings").setView(ScrollView(this).apply { addView(layout) }).setPositiveButton("Oke", null).show()
     }
@@ -383,21 +377,6 @@ class MainActivity : AppCompatActivity() {
                     val frame = r.getFrameAtTime(1000000)
                     r.release()
                     frame?.let { Bitmap.createScaledBitmap(it, 320, 180, true) }
-                }
-            } catch (_: Exception) { null } ?: try {
-                val cacheFile = java.io.File(cacheDir, "thumbs/" + (video.path + video.date).hashCode() + ".jpg")
-                if (cacheFile.exists()) android.graphics.BitmapFactory.decodeFile(cacheFile.absolutePath)
-                else {
-                    val retriever = io.github.anilbeesetti.nextlib.mediainfo.MediaThumbnailRetriever()
-                    retriever.setDataSource(video.path)
-                    val frame = retriever.getFrameAtTime(1000000)
-                    retriever.close()
-                    frame?.let {
-                        val scaled = Bitmap.createScaledBitmap(it, 320, 180, true)
-                        cacheFile.parentFile?.mkdirs()
-                        cacheFile.outputStream().use { out -> scaled.compress(Bitmap.CompressFormat.JPEG, 85, out) }
-                        scaled
-                    }
                 }
             } catch (_: Exception) { null }
             runOnUiThread { if (iv.tag == video.path && bmp != null) iv.setImageBitmap(bmp) }

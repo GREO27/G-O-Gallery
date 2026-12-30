@@ -27,6 +27,5 @@
             <ImageButton android:id="@+id/btnVolume" android:layout_width="48dp" android:layout_height="48dp" android:layout_margin="4dp" android:background="@drawable/circle_btn" android:padding="12dp" android:src="@drawable/ic_volume" android:contentDescription="btnVolume"/>
         </LinearLayout>
     </LinearLayout>
-    <LinearLayout android:id="@+id/subLoading" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:orientation="horizontal" android:gravity="center_vertical" android:padding="16dp" android:background="@drawable/time_pill" android:visibility="gone"><ProgressBar android:layout_width="24dp" android:layout_height="24dp"/><TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:text="Memuat subtitle..." android:textColor="#FFFFFF" android:textSize="16sp"/></LinearLayout>
     <TextView android:id="@+id/seekToast" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center_horizontal|bottom" android:layout_marginBottom="110dp" android:textColor="#FFFFFF" android:textSize="16sp" android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingTop="8dp" android:paddingBottom="8dp" android:background="@drawable/time_pill" android:visibility="gone"/>
 </FrameLayout>
