@@ -278,6 +278,18 @@ class PlayerActivity : AppCompatActivity() {
                     }
                     try { startActivity(intent) } catch (_: Exception) { toast("No app found") }
                 }
+                "Aspect ratio" -> {
+                    val modes = arrayOf("Fit", "Fill", "Zoom")
+                    androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Aspect ratio")
+                        .setItems(modes) { _, i ->
+                            b.playerView.resizeMode = when (i) {
+                                1 -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL
+                                2 -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                                else -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            }
+                            toast(modes[i])
+                        }.show()
+                }
                 "Slideshow" -> toast("Slideshow: fade before video ends")
                 else -> toast(it.title.toString())
             }
@@ -351,6 +363,10 @@ class PlayerActivity : AppCompatActivity() {
         slider("Outline size", 0, 10, prefs.subOutlineSize) { prefs.subOutlineSize = it }
         slider("Sync ms", -5000, 5000, prefs.subSync) { prefs.subSync = it }
         slider("Background opacity (%)", 0, 100, prefs.subBgOpacity) { prefs.subBgOpacity = it }
+        layout.addView(android.widget.CheckBox(this).apply {
+            text = "Background full width"; isChecked = prefs.subBgFull
+            setOnCheckedChangeListener { _, c -> prefs.subBgFull = c; applySubStyle() }
+        })
         layout.addView(android.widget.CheckBox(this).apply {
             text = "Bold"; isChecked = prefs.subBold
             setOnCheckedChangeListener { _, c -> prefs.subBold = c; applySubStyle() }
