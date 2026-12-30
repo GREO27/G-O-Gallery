@@ -26,7 +26,7 @@ class PlayerActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private var externalSub: String? = null
     private var lastCues: List<androidx.media3.common.text.Cue> = emptyList()
-    private var subEnabled = true
+    private var subEnabled = false
     private var lastTap = 0L
     private var lastTapX = 0f
     private var fontPath: String? = null
@@ -102,7 +102,16 @@ class PlayerActivity : AppCompatActivity() {
             if (repeatMode < 0) repeatMode = prefs.repeatDefault
         applyRepeat()
         }
-        b.btnHide.setOnClickListener { showSubtitleMenu() }
+        b.btnHide.alpha = 0.5f
+        b.btnHide.setOnClickListener {
+            subEnabled = !subEnabled
+            b.btnHide.alpha = if (subEnabled) 1f else 0.5f
+            player?.trackSelectionParameters = player?.trackSelectionParameters?.buildUpon()
+                ?.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subEnabled)?.build()
+            b.playerView.subtitleView?.visibility = if (prefs.subUseEmbeddedStyle && subEnabled) View.VISIBLE else View.GONE
+            if (!subEnabled) { b.subCustom.text = ""; b.subLoading.visibility = View.GONE }
+            toast(if (subEnabled) "Subtitle on" else "Subtitle off")
+        }
         b.btnHide.setOnLongClickListener { showSubtitleMenu(); true }
         b.playerView.setOnClickListener { toggleBars() }
         b.seek.setLabelFormatter { value -> fmt(value.toLong()) }
@@ -194,7 +203,15 @@ class PlayerActivity : AppCompatActivity() {
         val is3gp = File(path).extension.lowercase() in listOf("3gp", "3gpp")
         val effectiveDecoder = if (is3gp) "sw" else (decoderMode ?: prefs.defaultDecoder)
         val useNativeSub = prefs.subUseEmbeddedStyle || is3gp
-        b.subLoading.visibility = if (prefs.subUseEmbeddedStyle && subEnabled) View.VISIBLE else View.GONE
+        val hasAss = externalSub?.let { File(it).extension.lowercase() in listOf("ass", "ssa") } == true || try {
+            File(path).inputStream().use { input ->
+                val buf = ByteArray(2 * 1024 * 1024)
+                val n = input.read(buf)
+                val head = String(buf, 0, maxOf(n, 0), Charsets.ISO_8859_1)
+                head.contains("S_TEXT/ASS") || head.contains("S_TEXT/SSA")
+            }
+        } catch (_: Exception) { false }
+        b.subLoading.visibility = if (prefs.subUseEmbeddedStyle && subEnabled && hasAss) View.VISIBLE else View.GONE
         val trackSelector = androidx.media3.exoplayer.trackselection.DefaultTrackSelector(this).apply {
             setParameters(buildUponParameters().setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, !subEnabled))
         }
@@ -244,7 +261,7 @@ class PlayerActivity : AppCompatActivity() {
                 val hasText = tracks.groups.any { it.type == C.TRACK_TYPE_TEXT }
                 if (hasText) {
                     exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
-                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
+                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !subEnabled).build()
                 }
             }
         })
