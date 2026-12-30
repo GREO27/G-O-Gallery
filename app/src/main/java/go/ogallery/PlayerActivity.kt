@@ -273,7 +273,6 @@ applyBars(resources.configuration)
                         }.setNegativeButton("Cancel", null).show()
                 }
                 "Speed" -> speedPicker()
-                "Settings" -> startActivity(Intent(this, SettingsActivity::class.java))
                 "Change orientation" -> {
                     requestedOrientation = if (resources.configuration.orientation ==
                         android.content.res.Configuration.ORIENTATION_PORTRAIT)
