@@ -14,7 +14,7 @@ class SettingsActivity : AppCompatActivity() {
         fun section(t: String) = TextView(this).apply { text = t; textSize = 17f; setPadding(dp(16), dp(24), dp(16), dp(12)); ; typeface = android.graphics.Typeface.DEFAULT_BOLD }
         fun row(label: String, value: String, click: (() -> Unit)? = null): View {
             val box = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(5), dp(16), dp(5))
+                orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(14)); background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setColor(android.graphics.Color.parseColor("#1C1C1E")) }; layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(4), 0, dp(4)) }
                 minimumHeight = dp(56)
                 if (click != null) { isClickable = true; setBackgroundResource(android.R.attr.selectableItemBackground.let { a -> val tv = android.util.TypedValue(); theme.resolveAttribute(a, tv, true); tv.resourceId }); setOnClickListener { click() } }
             }
