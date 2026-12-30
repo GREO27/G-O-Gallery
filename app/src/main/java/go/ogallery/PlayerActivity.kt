@@ -55,15 +55,15 @@ applyBars(resources.configuration)
                 if (player?.playbackParameters?.speed == 2f) { player?.setPlaybackSpeed(1f); b.seekToast.visibility = View.GONE }
             }
             if (e.action == android.view.MotionEvent.ACTION_UP && prefs.tapSide && e.eventTime - e.downTime < 300) {
-                if (e.x < v.width * 0.15f) { move(-1); return@setOnTouchListener true }
-                if (e.x > v.width * 0.85f) { move(1); return@setOnTouchListener true }
+                if (e.x < v.width * 0.05f) { move(-1); return@setOnTouchListener true }
+                if (e.x > v.width * 0.95f) { move(1); return@setOnTouchListener true }
             }
             if (e.action == android.view.MotionEvent.ACTION_UP) {
                 val now = System.currentTimeMillis()
                 if (now - lastTap < 300) {
                     val sec = prefs.tapSeconds * 1000L
-                    if (e.x < v.width / 2) { player?.seekTo(((player?.currentPosition ?: 0) - sec).coerceAtLeast(0)); topToast("-" + prefs.tapSeconds) }
-                    else { player?.seekTo((player?.currentPosition ?: 0) + sec); topToast("+" + prefs.tapSeconds) }
+                    if (e.x >= v.width * 0.05f && e.x < v.width * 0.20f) { player?.seekTo(((player?.currentPosition ?: 0) - sec).coerceAtLeast(0)); topToast("-" + prefs.tapSeconds) }
+                    else if (e.x > v.width * 0.80f && e.x <= v.width * 0.95f) { player?.seekTo((player?.currentPosition ?: 0) + sec); topToast("+" + prefs.tapSeconds) }
                     lastTap = 0
                 } else lastTap = now
             }

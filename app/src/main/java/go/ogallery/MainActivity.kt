@@ -43,10 +43,14 @@ class MainActivity : AppCompatActivity() {
             when (e.action) {
                 MotionEvent.ACTION_DOWN -> { downY = e.y; pulled = false }
                 MotionEvent.ACTION_MOVE -> {
-                    if (prefs.swipeRefresh && !pulled && !b.grid.canScrollVertically(-1) && e.y - downY > 120f * resources.displayMetrics.density) {
-                        pulled = true; load(); Toast.makeText(this, "Refreshing", Toast.LENGTH_SHORT).show()
+                    if (prefs.swipeRefresh && !b.grid.canScrollVertically(-1) && e.y - downY > 40f * resources.displayMetrics.density) {
+                        b.refreshBar.visibility = View.VISIBLE
+                        if (!pulled && e.y - downY > 120f * resources.displayMetrics.density) {
+                            pulled = true; load()
+                        }
                     }
                 }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { if (!pulled) b.refreshBar.visibility = View.GONE }
             }
             false
         }
@@ -69,6 +73,15 @@ class MainActivity : AppCompatActivity() {
     override fun onRequestPermissionsResult(r: Int, p: Array<out String>, g: IntArray) {
         super.onRequestPermissionsResult(r, p, g)
         if (g.firstOrNull() == PackageManager.PERMISSION_GRANTED) load()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 77) {
+            Toast.makeText(this, if (resultCode == RESULT_OK) "Deleted" else "Delete failed", Toast.LENGTH_SHORT).show()
+            if (resultCode == RESULT_OK) load()
+        }
     }
 
     @Deprecated("Deprecated in Java")
@@ -95,6 +108,7 @@ class MainActivity : AppCompatActivity() {
             val grouped = sortFolders(videos.groupBy { it.folder }.map { (path, v) -> Folder(File(path).name, path, sortVideos(v)) })
             prefs.cache = videos.joinToString("\n") { it.folder + "|" + it.path }
             runOnUiThread {
+                b.refreshBar.visibility = View.GONE
                 folders = grouped
                 if (prefs.homeAll && current == null && !allMode) {
                     allMode = true; showVideos(grouped.flatMap { it.videos }, "All videos")
@@ -326,10 +340,27 @@ class MainActivity : AppCompatActivity() {
     private fun confirmDelete(v: Video) {
         androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Delete video?").setMessage(v.name)
             .setPositiveButton("Delete") { _, _ ->
-                pool.execute {
-                    val ok = try { File(v.path).delete() } catch (_: Exception) { false }
-                    try { contentResolver.delete(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, MediaStore.Video.Media.DATA + "=?", arrayOf(v.path)) } catch (_: Exception) {}
-                    runOnUiThread { Toast.makeText(this, if (ok) "Deleted" else "Delete failed", Toast.LENGTH_SHORT).show(); load() }
+                if (Build.VERSION.SDK_INT >= 30) {
+                    pool.execute {
+                        var id = v.id
+                        if (id <= 0) {
+                            contentResolver.query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.Video.Media._ID), MediaStore.Video.Media.DATA + "=?", arrayOf(v.path), null)?.use { c -> if (c.moveToFirst()) id = c.getLong(0) }
+                        }
+                        runOnUiThread {
+                            if (id > 0) {
+                                val uri = android.content.ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
+                                try {
+                                    startIntentSenderForResult(MediaStore.createDeleteRequest(contentResolver, listOf(uri)).intentSender, 77, null, 0, 0, 0)
+                                } catch (_: Exception) { Toast.makeText(this, "Delete failed", Toast.LENGTH_SHORT).show() }
+                            } else Toast.makeText(this, "Delete failed", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                } else {
+                    pool.execute {
+                        val ok = try { File(v.path).delete() } catch (_: Exception) { false }
+                        try { contentResolver.delete(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, MediaStore.Video.Media.DATA + "=?", arrayOf(v.path)) } catch (_: Exception) {}
+                        runOnUiThread { Toast.makeText(this, if (ok) "Deleted" else "Delete failed", Toast.LENGTH_SHORT).show(); load() }
+                    }
                 }
             }.setNegativeButton("Cancel", null).show()
     }
