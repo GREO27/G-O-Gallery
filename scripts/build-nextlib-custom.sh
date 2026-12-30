@@ -26,6 +26,7 @@ for f in pathlib.Path('.').rglob('SidecarCueTimeline.kt'):
     s=re.sub(r'fun wrap.*?\n    }','fun wrap(parser: SubtitleParser): SubtitleParser = parser',s,flags=re.S)
     f.write_text(s)
 PYEOF
+find . -name package-info.java -delete
 ./gradlew :media3ext:assembleRelease --stacktrace
 mkdir -p ../custom-aar
 cp media3ext/build/outputs/aar/*release.aar ../custom-aar/nextlib-custom.aar
