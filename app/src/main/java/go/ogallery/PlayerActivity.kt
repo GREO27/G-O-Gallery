@@ -60,6 +60,13 @@ applyBars(resources.configuration)
         index = intent.getIntExtra("index", 0)
         b.btnBack.setOnClickListener { finish() }
         b.playerView.setOnTouchListener { v, e ->
+            if (prefs.holdSpeed && e.action == android.view.MotionEvent.ACTION_DOWN && (e.x < v.width * 0.25f || e.x > v.width * 0.75f)) {
+                handler.postDelayed({ player?.setPlaybackSpeed(2f); toast("2x") }, 400)
+            }
+            if (e.action == android.view.MotionEvent.ACTION_UP || e.action == android.view.MotionEvent.ACTION_CANCEL) {
+                handler.removeCallbacksAndMessages(null); handler.post(progressRunnable)
+                if (player?.playbackParameters?.speed == 2f) player?.setPlaybackSpeed(1f)
+            }
             if (e.action == android.view.MotionEvent.ACTION_UP) {
                 val now = System.currentTimeMillis()
                 if (now - lastTap < 300) {

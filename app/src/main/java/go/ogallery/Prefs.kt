@@ -11,6 +11,7 @@ class Prefs(c: Context) {
     var subBgOpacity: Int get() = p.getInt("subBgOpacity", 50); set(v) = p.edit().putInt("subBgOpacity", v).apply()
     var subBold: Boolean get() = p.getBoolean("subBold", true); set(v) = p.edit().putBoolean("subBold", v).apply()
     var subColor: Int get() = p.getInt("subColor", 0); set(v) = p.edit().putInt("subColor", v).apply()
+    var holdSpeed: Boolean get() = p.getBoolean("holdSpeed", true); set(v) = p.edit().putBoolean("holdSpeed", v).apply()
     var crashLog: Boolean get() = p.getBoolean("crashLog", true); set(v) = p.edit().putBoolean("crashLog", v).apply()
     var homeAll: Boolean get() = p.getBoolean("homeAll", false); set(v) = p.edit().putBoolean("homeAll", v).apply()
     var autoplay: Boolean get() = p.getBoolean("autoplay", true); set(v) = p.edit().putBoolean("autoplay", v).apply()

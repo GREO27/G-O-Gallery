@@ -72,9 +72,10 @@ class SettingsActivity : AppCompatActivity() {
             text = "Hide fade effect\nRemove bar fade"; isChecked = prefs.hideFade; setPadding(dp(16), dp(16), dp(16), dp(16)); minimumHeight = dp(60)
             setOnCheckedChangeListener { _, c -> prefs.hideFade = c }
         })
-        layout.addView(section("Slideshow"))
-        layout.addView(row("Animation", "Fade"))
-        layout.addView(row("Interval", "Video length"))
+        layout.addView(Switch(this).apply {
+            text = "Hold sides for 2x\nHold left or right side"; isChecked = prefs.holdSpeed; setPadding(dp(16), dp(16), dp(16), dp(16)); minimumHeight = dp(60)
+            setOnCheckedChangeListener { _, c -> prefs.holdSpeed = c }
+        })
         layout.addView(section("About"))
         layout.addView(row("Version", try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (_: Exception) { "" }))
         layout.addView(Switch(this).apply {
