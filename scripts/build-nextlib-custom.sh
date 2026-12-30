@@ -19,8 +19,8 @@ t=p.read_text()
 t=t.replace('case MimeTypes.VIDEO_MP4V -> "mpeg4";','case MimeTypes.VIDEO_MP4V -> "mpeg4";\n      case MimeTypes.VIDEO_H263 -> "h263";')
 p.write_text(t)
 PY
-sed -i '/offset: Int,/d; /length: Int,/d' $(find . -name SidecarCueTimeline.kt)
-sed -i 's/parser.parse(data, offset, length,/parser.parse(data,/' $(find . -name SidecarCueTimeline.kt)
+python3 -c "import pathlib,re; [pathlib.Path(f).write_text(re.sub(r'fun wrap.*?
+    }','fun wrap(parser: SubtitleParser): SubtitleParser = parser',pathlib.Path(f).read_text(),flags=re.S)) for f in pathlib.Path('.').rglob('SidecarCueTimeline.kt')]"
 ./gradlew :media3ext:assembleRelease --stacktrace
 mkdir -p ../custom-aar
 cp media3ext/build/outputs/aar/*release.aar ../custom-aar/nextlib-custom.aar
