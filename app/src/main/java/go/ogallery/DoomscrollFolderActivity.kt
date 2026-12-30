@@ -54,14 +54,18 @@ class DoomscrollFolderActivity : AppCompatActivity() {
         b.title.visibility = View.GONE
         b.grid.layoutManager = if (prefs.viewList) LinearLayoutManager(this) else GridLayoutManager(this, prefs.columns)
         b.btnMenu.setOnClickListener { anchor ->
-            MenuPopup.show(this, anchor, listOf("Sort by")) {
+            val menu = PopupMenu(this, anchor)
+            menu.menu.add("Sort by")
+            menu.setOnMenuItemClickListener {
                 val items = arrayOf("Date", "Name", "Size", "Duration")
                 com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Sort by")
                     .setSingleChoiceItems(items, prefs.sort) { d, i ->
                         prefs.sort = i; prefs.folderSorts = ""; prefs.folderOrder = ""
                         d.dismiss(); showFolders(folders)
                     }.show()
+                true
             }
+            menu.show()
         }
         b.search.addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(e: android.text.Editable?) {

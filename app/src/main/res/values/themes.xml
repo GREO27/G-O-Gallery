@@ -10,5 +10,6 @@
     </style>
     <style name="PopupMenu.GO" parent="Widget.Material3.PopupMenu">
         <item name="android:popupBackground">@drawable/popup_menu_bg</item>
+        <item name="android:itemBackground">@android:color/transparent</item>
     </style>
 </resources>

@@ -288,8 +288,10 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun showMenu(anchor: View) {
-        MenuPopup.show(this, anchor, listOf("Rename", "Speed", "Aspect ratio", "Change orientation", "Slideshow")) { title ->
-            when (title) {
+        val menu = PopupMenu(this, anchor)
+        listOf("Rename", "Speed", "Aspect ratio", "Change orientation", "Slideshow").forEach { menu.menu.add(it) }
+        menu.setOnMenuItemClickListener {
+            when (it.title) {
                 "Rename" -> {
                     val input = com.google.android.material.textfield.TextInputEditText(this).apply { setText(File(currentPath()).nameWithoutExtension) }
                     val inputLayout = com.google.android.material.textfield.TextInputLayout(this, null, com.google.android.material.R.attr.textInputStyle).apply {
@@ -341,9 +343,11 @@ class PlayerActivity : AppCompatActivity() {
                         }.show()
                 }
                 "Slideshow" -> showSlideshowSettings()
-                else -> toast(title)
+                else -> toast(it.title.toString())
             }
+            true
         }
+        menu.show()
     }
 
     private fun showSubtitleMenu() {

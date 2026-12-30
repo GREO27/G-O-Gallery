@@ -237,11 +237,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showMenu(anchor: View) {
-        val menuItems = mutableListOf("Sort by", "Change view type")
-        if (current != null) menuItems.add("Hide folder thumbnail: " + if (prefs.hiddenThumbFolders.lines().contains(current!!.path)) "On" else "Off")
-        menuItems.add("Settings"); menuItems.add("About")
-        MenuPopup.show(this, anchor, menuItems) { title ->
-            when (title) {
+        val menu = PopupMenu(this, anchor)
+        menu.menu.add("Sort by"); menu.menu.add("Change view type")
+        if (current != null) menu.menu.add("Hide folder thumbnail: " + if (prefs.hiddenThumbFolders.lines().contains(current!!.path)) "On" else "Off")
+        menu.menu.add("Settings"); menu.menu.add("About")
+        menu.setOnMenuItemClickListener {
+            when (it.title) {
                 "Sort by" -> {
                     val items = arrayOf("Date", "Name", "Size", "Duration")
                     var onlyThis = current != null
@@ -287,7 +288,9 @@ class MainActivity : AppCompatActivity() {
                 "Settings" -> showSettings()
                 "About" -> showAbout()
             }
+            true
         }
+        menu.show()
     }
 
     private fun showSettings() {
