@@ -19,15 +19,17 @@ import java.io.File
 class PlayerActivity : AppCompatActivity() {
     private lateinit var b: ActivityPlayerBinding
     private lateinit var prefs: Prefs
-    private var subOn = true
-    private var manualSub: String? = null
     private var player: ExoPlayer? = null
     private var paths: List<String> = emptyList()
     private var index = 0
     private var repeatMode = -1
     private val handler = Handler(Looper.getMainLooper())
+    private var externalSub: String? = null
+    private var lastCues: List<androidx.media3.common.text.Cue> = emptyList()
+    private var subEnabled = true
     private var lastTap = 0L
     private var lastTapX = 0f
+    private var fontPath: String? = null
 
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
@@ -81,12 +83,8 @@ class PlayerActivity : AppCompatActivity() {
             if (repeatMode < 0) repeatMode = prefs.repeatDefault
         applyRepeat()
         }
-        b.btnHide.setOnClickListener {
-            subOn = !subOn
-            b.playerView.subtitleView?.visibility = if (subOn) View.VISIBLE else View.GONE
-            toast(if (subOn) "Subtitle on" else "Subtitle off")
-        }
-        b.btnHide.setOnLongClickListener { showSubCustomize(); true }
+        b.btnHide.setOnClickListener { showSubtitleMenu() }
+        b.btnHide.setOnLongClickListener { showSubtitleMenu(); true }
         b.playerView.setOnClickListener { toggleBars() }
         b.seek.setLabelFormatter { value -> fmt(value.toLong()) }
         b.seek.addOnChangeListener { _, value, fromUser ->
@@ -123,38 +121,31 @@ class PlayerActivity : AppCompatActivity() {
         if (next in paths.indices) { index = next; start() }
     }
 
-    private fun toggleControls() {
-        val v = if (b.topBar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        b.topBar.visibility = v; b.bottomBar.visibility = v
-    }
-
     private fun start() {
         val path = currentPath()
         if (path.isEmpty()) return
         b.title.text = File(path).name
         player?.release()
         val dataSources = androidx.media3.datasource.DefaultDataSource.Factory(this)
-        val sources = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(this)
-            .setDataSourceFactory(dataSources)
+        val sources = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
+            this, io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegSubtitleExtractorsFactory()
+        ).setDataSourceFactory(dataSources)
         val trackSelector = androidx.media3.exoplayer.trackselection.DefaultTrackSelector(this).apply {
-            setParameters(buildUponParameters().setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, false))
+            setParameters(buildUponParameters().setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, !subEnabled))
         }
         val exo = ExoPlayer.Builder(this)
             .setTrackSelector(trackSelector)
+            .setRenderersFactory(
+                io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory(this)
+                    .setExtensionRendererMode(if (prefs.decoderMode >= 1) androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER else androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+            )
             .setMediaSourceFactory(sources)
             .build()
         player = exo
         b.playerView.player = exo
         b.playerView.subtitleView?.visibility = View.VISIBLE
         val builder = MediaItem.Builder().setUri(Uri.fromFile(File(path)))
-        val subFile = manualSub?.let { File(it) }?.takeIf { it.exists() }
-            ?: File(path).parentFile?.listFiles()?.firstOrNull { f ->
-                f.extension.lowercase() in listOf("vtt","srt","ass","ssa","ttml") &&
-                f.nameWithoutExtension.startsWith(File(path).nameWithoutExtension)
-            }
-        subFile?.let { found ->
-            val sub = File(cacheDir, found.name)
-            runCatching { found.copyTo(sub, overwrite = true) }
+        externalSub?.let { java.io.File(it) }?.takeIf { it.exists() }?.let { sub ->
             val mime = when (sub.extension.lowercase()) {
                 "vtt" -> MimeTypes.TEXT_VTT
                 "ass", "ssa" -> MimeTypes.TEXT_SSA
@@ -168,6 +159,22 @@ class PlayerActivity : AppCompatActivity() {
         }
         exo.setMediaItem(builder.build())
         exo.addListener(object : Player.Listener {
+            override fun onCues(cueGroup: CueGroup) {
+                val sv = b.playerView.subtitleView ?: return
+                if (!subEnabled) { sv.setCues(emptyList()); return }
+                lastCues = cueGroup.cues
+                sv.setCues(cueGroup.cues.map { cue ->
+                    cue.buildUpon()
+                        .setTextAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+                        .setPosition(0.5f)
+                        .setPositionAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_MIDDLE)
+                        .setSize((0.5f + prefs.subBgSize / 80f).coerceAtMost(1f))
+                        .setLine(1f - prefs.subBottom / 100f, androidx.media3.common.text.Cue.LINE_TYPE_FRACTION)
+                        .setLineAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_END)
+                        .build()
+                })
+                applySubStyle()
+            }
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED && repeatMode == 3) { index = paths.indices.random(); start() }
             }
@@ -179,18 +186,43 @@ class PlayerActivity : AppCompatActivity() {
                 }
             }
         })
-        exo.addListener(object : Player.Listener {
-            override fun onCues(cueGroup: CueGroup) {
-                val text = cueGroup.cues.mapNotNull { it.text }.joinToString(" ")
-                b.subText.text = text
-                b.subText.visibility = if (!subOn || text.isEmpty()) View.GONE else View.VISIBLE
-                applySubStyle()
-            }
-        })
         applyRepeat()
         exo.prepare()
         exo.play()
         b.btnPlay.setImageResource(R.drawable.ic_pause)
+    }
+
+    fun applySubStyle() {
+        val sv0 = b.playerView.subtitleView
+        if (sv0 != null && lastCues.isNotEmpty() && subEnabled) {
+            sv0.setCues(lastCues.map { cue ->
+                cue.buildUpon()
+                    .setTextAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+                    .setPosition(0.5f)
+                    .setPositionAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_MIDDLE)
+                    .setSize((0.5f + prefs.subBgSize / 80f).coerceAtMost(1f))
+                    .setLine(1f - prefs.subBottom / 100f, androidx.media3.common.text.Cue.LINE_TYPE_FRACTION)
+                    .setLineAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_END)
+                    .build()
+            })
+        }
+        val sv = b.playerView.subtitleView ?: return
+        sv.setApplyEmbeddedStyles(false)
+        sv.setApplyEmbeddedFontSizes(false)
+        sv.setFractionalTextSize(prefs.subSize / 300f)
+        sv.setBottomPaddingFraction(prefs.subBottom / 100f)
+        val color = when (prefs.subColor) {
+            1 -> Color.YELLOW; 2 -> Color.CYAN; 3 -> Color.GREEN; else -> Color.WHITE
+        }
+        val alpha = prefs.subBgOpacity * 255 / 100
+        sv.setStyle(
+            androidx.media3.ui.CaptionStyleCompat(
+                color, Color.argb(alpha, 0, 0, 0), Color.TRANSPARENT,
+                if (prefs.subOutline) androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE else androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_NONE,
+                Color.BLACK,
+                if (android.os.Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.DEFAULT, 400 + prefs.subBoldSize * 100, false) else if (prefs.subBold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            )
+        )
     }
 
     private val progressRunnable = object : Runnable {
@@ -254,39 +286,57 @@ class PlayerActivity : AppCompatActivity() {
         menu.show()
     }
 
+    private fun showSubtitleMenu() {
+        val items = arrayOf("Pilih trek subtitle", "File subtitle", "Atur subtitle")
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Subtitle")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> showTrackPicker()
+                    1 -> pickFile(4101)
+                    else -> showSubtitleCustomize()
+                }
+            }.show()
+    }
 
-    private fun pickSubtitle() {
-        val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(android.content.Intent.CATEGORY_OPENABLE); type = "*/*"
+    private fun showTrackPicker() {
+        val exo = player ?: return
+        val groups = exo.currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
+        val labels = mutableListOf("Mati")
+        val actions = mutableListOf<() -> Unit>({
+            subEnabled = false
+            exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+        })
+        groups.forEach { group ->
+            for (i in 0 until group.length) {
+                val format = group.getTrackFormat(i)
+                labels.add((format.label ?: format.language ?: "Trek") + if (group.isTrackSelected(i)) "  (aktif)" else "")
+                actions.add {
+                    subEnabled = true
+                    exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                        .setOverrideForType(androidx.media3.common.TrackSelectionOverride(group.mediaTrackGroup, i))
+                        .build()
+                }
+            }
         }
-        startActivityForResult(intent, 4101)
+        externalSub?.let { labels.add(java.io.File(it).name); actions.add { subEnabled = true; start() } }
+        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Subtitle")
+            .setItems(labels.toTypedArray()) { _, i -> actions[i]() }.show()
     }
 
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != 4101 || resultCode != RESULT_OK) return
-        val uri = data?.data ?: return
-        val name = contentResolver.query(uri, null, null, null, null)?.use { c ->
-            val i = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-            if (c.moveToFirst() && i >= 0) c.getString(i) else null
-        } ?: "subtitle.srt"
-        val out = File(cacheDir, name)
-        contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } }
-        manualSub = out.absolutePath
-        toast("Subtitle: $name")
-        start()
-    }
-
-    private fun showSubCustomize() {
+    private fun showSubtitleCustomize() {
         val layout = android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.VERTICAL; setPadding(48, 24, 48, 24)
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 24)
         }
         fun slider(label: String, min: Int, max: Int, value: Int, onChange: (Int) -> Unit) {
             val tv = android.widget.TextView(this).apply { text = "$label: $value" }
             val sb = android.widget.SeekBar(this).apply {
                 this.max = max - min; progress = value - min
                 setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(s: android.widget.SeekBar?, p: Int, fromUser: Boolean) {
+                    override fun onProgressChanged(s: android.widget.SeekBar?, p: Int, f: Boolean) {
                         val v = p + min; tv.text = "$label: $v"; onChange(v); applySubStyle()
                     }
                     override fun onStartTrackingTouch(s: android.widget.SeekBar?) {}
@@ -295,40 +345,63 @@ class PlayerActivity : AppCompatActivity() {
             }
             layout.addView(tv); layout.addView(sb)
         }
-        slider("Font size", 10, 32, prefs.subSize) { prefs.subSize = it }
+        slider("Size", 10, 40, prefs.subSize) { prefs.subSize = it }
+        slider("Bottom distance (%)", 0, 40, prefs.subBottom) { prefs.subBottom = it }
         slider("Bold size", 0, 3, prefs.subBoldSize) { prefs.subBoldSize = it }
-        slider("Height", 0, 40, prefs.subBottom) { prefs.subBottom = it }
         slider("Outline size", 0, 10, prefs.subOutlineSize) { prefs.subOutlineSize = it }
-        slider("Sync ms", -5000, 5000, prefs.subSync) { prefs.subSync = it }
-        slider("Background opacity", 0, 100, prefs.subBgOpacity) { prefs.subBgOpacity = it }
-        val pick = android.widget.Button(this).apply {
-            text = "Choose external subtitle"; setOnClickListener { pickSubtitle() }
-        }
-        layout.addView(pick)
-        layout.addView(android.widget.Button(this).apply {
-            text = "Embedded subtitle"
-            setOnClickListener {
-                manualSub = null; subOn = true; start()
-                toast("Embedded subtitle")
+        slider("Background opacity (%)", 0, 100, prefs.subBgOpacity) { prefs.subBgOpacity = it }
+        layout.addView(android.widget.CheckBox(this).apply {
+            text = "Bold"; isChecked = prefs.subBold
+            setOnCheckedChangeListener { _, c -> prefs.subBold = c; applySubStyle() }
+        })
+        layout.addView(android.widget.CheckBox(this).apply {
+            text = "Outline"; isChecked = prefs.subOutline
+            setOnCheckedChangeListener { _, c -> prefs.subOutline = c; applySubStyle() }
+        })
+        val colors = arrayOf("White", "Yellow", "Cyan", "Green")
+        layout.addView(android.widget.Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(this@PlayerActivity, android.R.layout.simple_spinner_dropdown_item, colors)
+            setSelection(prefs.subColor)
+            onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(a: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) {
+                    prefs.subColor = pos; applySubStyle()
+                }
+                override fun onNothingSelected(a: android.widget.AdapterView<*>?) {}
             }
         })
-        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Subtitle")
+        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Atur subtitle")
             .setView(android.widget.ScrollView(this).apply { addView(layout) })
             .setPositiveButton("OK", null).show()
     }
 
-    private fun applySubStyle() {
-        b.playerView.subtitleView?.visibility = View.GONE
-        val pad = prefs.subBgSize * 2
-        b.subText.setPadding(pad, pad / 2, pad, pad / 2)
-        b.subText.textSize = prefs.subSize.toFloat()
-        b.subText.setBackgroundColor(Color.argb(prefs.subBgOpacity * 255 / 100, 0, 0, 0))
-        b.subText.typeface = if (android.os.Build.VERSION.SDK_INT >= 28)
-            Typeface.create(Typeface.DEFAULT, 400 + prefs.subBoldSize * 100, false) else Typeface.DEFAULT_BOLD
-        b.subText.setShadowLayer(prefs.subOutlineSize.toFloat(), 0f, 0f, Color.BLACK)
-        (b.subText.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let {
-            it.bottomMargin = 120 + prefs.subBottom * 4
-            b.subText.layoutParams = it
+    private fun pickFile(code: Int) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
         }
+        @Suppress("DEPRECATION") startActivityForResult(intent, code)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        try {
+            var name = "picked.srt"
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) name = c.getString(0) ?: name
+            }
+            val dir = File(cacheDir, "subtitle"); dir.mkdirs()
+            val out = File(dir, name)
+            contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } }
+            if (requestCode == 4101) { externalSub = out.absolutePath; toast("Subtitle: $name"); start() }
+            else if (requestCode == 4102) { fontPath = out.absolutePath; applySubStyle() }
+        } catch (e: Exception) { toast("Failed: ${e.message}") }
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(progressRunnable)
+        player?.release()
+        super.onDestroy()
     }
 }
