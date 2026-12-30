@@ -20,3 +20,4 @@ cd ffmpeg
   --enable-demuxer=mov,avi,matroska,webm,flv,mpegts,mp3,flac,ogg,wav \
   --enable-protocol=file
 make -j"$(nproc)"
+find . -name '*.so' -exec "$TOOLCHAIN/bin/llvm-strip" --strip-unneeded {} \;
