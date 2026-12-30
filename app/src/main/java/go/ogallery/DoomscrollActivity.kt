@@ -45,9 +45,16 @@ class DoomscrollActivity : AppCompatActivity() {
         super.onCreate(s)
         b = ActivityDoomscrollBinding.inflate(layoutInflater)
         setContentView(b.root)
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            window.attributes.layoutInDisplayCutoutMode =
+                android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         ViewCompat.setOnApplyWindowInsetsListener(b.root) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            v.setPadding(bars.left, 0, bars.right, bars.bottom)
+            (b.header.layoutParams as android.widget.FrameLayout.LayoutParams).topMargin = bars.top
+            b.header.requestLayout()
             insets
         }
         paths = intent.getStringArrayListExtra("paths") ?: emptyList()
@@ -103,14 +110,23 @@ class DoomscrollActivity : AppCompatActivity() {
             .setMediaSourceFactory(sources)
             .build()
         player?.repeatMode = Player.REPEAT_MODE_ONE
+        player?.addListener(object : Player.Listener {
+            override fun onRenderedFirstFrame() {
+                attachedView?.alpha = 1f
+                attachedView?.visibility = android.view.View.VISIBLE
+            }
+        })
     }
 
     private fun playAt(pos: Int) {
         if (pos !in paths.indices) return
         currentPos = pos
         val holder = b.pager.findViewHolderForAdapterPosition(pos) as? VideoAdapter.H ?: return
+        attachedView?.alpha = 0f
         attachedView?.player = null
         attachedView = holder.bind.playerView
+        holder.bind.playerView.alpha = 0f
+        holder.bind.playerView.visibility = android.view.View.VISIBLE
         holder.bind.playerView.player = player
         b.title.text = File(paths[pos]).name
         b.seek.progress = 0
@@ -148,6 +164,7 @@ class DoomscrollActivity : AppCompatActivity() {
             H(ItemDoomscrollVideoBinding.inflate(layoutInflater, p, false))
         override fun getItemCount() = paths.size
         override fun onBindViewHolder(h: H, i: Int) {
+            if (i != currentPos) h.bind.playerView.alpha = 0f
             if (i != currentPos && h.bind.playerView == attachedView) {
                 h.bind.playerView.player = null
                 attachedView = null
