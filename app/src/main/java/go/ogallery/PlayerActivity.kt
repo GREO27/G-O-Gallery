@@ -193,7 +193,7 @@ applyBars(resources.configuration)
             .build()
         player = exo
         b.playerView.player = exo
-        b.playerView.subtitleView?.visibility = View.VISIBLE
+        b.playerView.subtitleView?.visibility = View.GONE
         val builder = MediaItem.Builder().setUri(Uri.fromFile(File(path)))
         externalSub?.let { java.io.File(it) }?.takeIf { it.exists() }?.let { sub ->
             val mime = when (sub.extension.lowercase()) {
@@ -210,19 +210,8 @@ applyBars(resources.configuration)
         exo.setMediaItem(builder.build())
         exo.addListener(object : Player.Listener {
             override fun onCues(cueGroup: CueGroup) {
-                val sv = b.playerView.subtitleView ?: return
-                if (!subEnabled) { sv.setCues(emptyList()); return }
                 lastCues = cueGroup.cues
-                sv.setCues(cueGroup.cues.map { cue ->
-                    cue.buildUpon()
-                        .setTextAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
-                        .setPosition(0.5f)
-                        .setPositionAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_MIDDLE)
-                        .setSize((0.5f + prefs.subBgSize / 80f).coerceAtMost(1f))
-                        .setLine(1f - prefs.subBottom / 100f, androidx.media3.common.text.Cue.LINE_TYPE_FRACTION)
-                        .setLineAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_END)
-                        .build()
-                })
+                b.subCustom.text = if (subEnabled) cueGroup.cues.mapNotNull { it.text?.toString() }.joinToString("\n") else ""
                 applySubStyle()
             }
             override fun onPlaybackStateChanged(state: Int) {
@@ -243,36 +232,15 @@ applyBars(resources.configuration)
     }
 
     fun applySubStyle() {
-        val sv0 = b.playerView.subtitleView
-        if (sv0 != null && lastCues.isNotEmpty() && subEnabled) {
-            sv0.setCues(lastCues.map { cue ->
-                cue.buildUpon()
-                    .setTextAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
-                    .setPosition(0.5f)
-                    .setPositionAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_MIDDLE)
-                    .setSize((0.5f + prefs.subBgSize / 80f).coerceAtMost(1f))
-                    .setLine(1f - prefs.subBottom / 100f, androidx.media3.common.text.Cue.LINE_TYPE_FRACTION)
-                    .setLineAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_END)
-                    .build()
-            })
+        b.subCustom.apply {
+            textSizeSp = prefs.subSize.toFloat()
+            color = when (prefs.subColor) { 1 -> Color.YELLOW; 2 -> Color.CYAN; 3 -> Color.GREEN; else -> Color.WHITE }
+            outlineSize = if (prefs.subOutline) prefs.subOutlineSize else 0
+            bgSize = prefs.subBgSize; bgOpacity = prefs.subBgOpacity
+            bold = prefs.subBold; bottomPercent = prefs.subBottom
+            if (!subEnabled) text = ""
+            invalidate()
         }
-        val sv = b.playerView.subtitleView ?: return
-        sv.setApplyEmbeddedStyles(false)
-        sv.setApplyEmbeddedFontSizes(false)
-        sv.setFractionalTextSize(prefs.subSize / 300f)
-        sv.setBottomPaddingFraction(prefs.subBottom / 100f)
-        val color = when (prefs.subColor) {
-            1 -> Color.YELLOW; 2 -> Color.CYAN; 3 -> Color.GREEN; else -> Color.WHITE
-        }
-        val alpha = prefs.subBgOpacity * 255 / 100
-        sv.setStyle(
-            androidx.media3.ui.CaptionStyleCompat(
-                color, Color.argb(alpha, 0, 0, 0), Color.TRANSPARENT,
-                if (prefs.subOutlineSize > 0) androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE else androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_NONE,
-                Color.BLACK,
-                if (android.os.Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.DEFAULT, 400 + prefs.subBoldSize * 100, false) else if (prefs.subBold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            )
-        )
     }
 
     private val progressRunnable = object : Runnable {
