@@ -161,7 +161,14 @@ class PlayerActivity : AppCompatActivity() {
         exo.addListener(object : Player.Listener {
             override fun onCues(cueGroup: CueGroup) {
                 val sv = b.playerView.subtitleView ?: return
-                if (!subEnabled) { sv.setCues(emptyList()); return }
+                lastCues = cueGroup.cues
+                if (!subEnabled) { sv.setCues(emptyList()); b.subOverlay.visibility = View.GONE; return }
+                val text = cueGroup.cues.mapNotNull { it.text }.joinToString("\n")
+                b.subOverlay.text = text
+                b.subOverlay.visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+                sv.setCues(emptyList())
+                applySubStyle()
+                return
                 lastCues = cueGroup.cues
                 sv.setCues(cueGroup.cues.map { cue ->
                     cue.buildUpon()
@@ -193,6 +200,14 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     fun applySubStyle() {
+        val pad = prefs.subBgSize * 2
+        b.subOverlay.setPadding(pad, pad / 2, pad, pad / 2)
+        b.subOverlay.textSize = prefs.subSize.toFloat()
+        b.subOverlay.setBackgroundColor(Color.argb(prefs.subBgOpacity * 255 / 100, 0, 0, 0))
+        b.subOverlay.typeface = if (android.os.Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.DEFAULT, 400 + prefs.subBoldSize * 100, false) else Typeface.DEFAULT_BOLD
+        (b.subOverlay.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let {
+            it.bottomMargin = (prefs.subBottom * 4); b.subOverlay.layoutParams = it
+        }
         val sv0 = b.playerView.subtitleView
         if (sv0 != null && lastCues.isNotEmpty() && subEnabled) {
             sv0.setCues(lastCues.map { cue ->
