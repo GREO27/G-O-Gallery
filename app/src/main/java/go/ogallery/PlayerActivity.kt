@@ -191,16 +191,16 @@ class PlayerActivity : AppCompatActivity() {
         b.title.text = File(path).name
         player?.release()
         val dataSources = androidx.media3.datasource.DefaultDataSource.Factory(this)
-        val sources = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
-            this, io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegSubtitleExtractorsFactory()
-        ).setDataSourceFactory(dataSources)
+        val is3gp = File(path).extension.lowercase() in listOf("3gp", "3gpp")
+        val effectiveDecoder = if (is3gp) "sw" else (decoderMode ?: prefs.defaultDecoder)
+        val useNativeSub = prefs.subUseEmbeddedStyle || is3gp
+        b.subLoading.visibility = if (prefs.subUseEmbeddedStyle && subEnabled) View.VISIBLE else View.GONE
         val trackSelector = androidx.media3.exoplayer.trackselection.DefaultTrackSelector(this).apply {
             setParameters(buildUponParameters().setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, !subEnabled))
         }
         val exo = ExoPlayer.Builder(this)
             .setTrackSelector(trackSelector)
-            .setRenderersFactory(SubtitleSupport.renderersFactory(this, decoderMode ?: prefs.defaultDecoder) { 0 })
-            .setMediaSourceFactory(sources)
+            .setRenderersFactory(SubtitleSupport.renderersFactory(this, effectiveDecoder) { 0 })
             .build()
         player = exo
         b.playerView.player = exo
@@ -223,9 +223,15 @@ class PlayerActivity : AppCompatActivity() {
                     .setMimeType(mime).setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()
             ))
         }
-        exo.setMediaItem(builder.build())
+        if (useNativeSub) {
+            val mode = if (prefs.subUseEmbeddedStyle) io.github.anilbeesetti.nextlib.media3ext.ffdecoder.SubtitleRenderingMode.FFMPEG else io.github.anilbeesetti.nextlib.media3ext.ffdecoder.SubtitleRenderingMode.MEDIA3
+            exo.setMediaSource(io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegMediaSourceFactory(dataSources).createMediaSource(builder.build(), mode))
+        } else {
+            exo.setMediaItem(builder.build())
+        }
         exo.addListener(object : Player.Listener {
             override fun onCues(cueGroup: CueGroup) {
+                b.subLoading.visibility = View.GONE
                 lastCues = cueGroup.cues
                 b.subCustom.text = if (subEnabled) cueGroup.cues.mapNotNull { it.text?.toString() }.joinToString("\n") else ""
                 applySubStyle()
@@ -234,6 +240,7 @@ class PlayerActivity : AppCompatActivity() {
                 if (state == Player.STATE_ENDED && repeatMode == 3) { index = paths.indices.random(); start() }
             }
             override fun onTracksChanged(tracks: Tracks) {
+                if (tracks.groups.any { it.type == C.TRACK_TYPE_TEXT }) b.subLoading.visibility = View.GONE
                 val hasText = tracks.groups.any { it.type == C.TRACK_TYPE_TEXT }
                 if (hasText) {
                     exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
@@ -474,7 +481,16 @@ class PlayerActivity : AppCompatActivity() {
             for (i in 0 until group.length) {
                 val format = group.getTrackFormat(i)
                 if (group.isTrackSelected(i) && subEnabled) checkedTrack = labels.size
-                labels.add(format.label ?: format.language ?: "Trek")
+                val fmt = when (format.sampleMimeType) {
+                    MimeTypes.TEXT_SSA -> "SSA/ASS"
+                    MimeTypes.TEXT_VTT -> "VTT"
+                    MimeTypes.APPLICATION_SUBRIP -> "SRT"
+                    MimeTypes.APPLICATION_TTML -> "TTML"
+                    MimeTypes.APPLICATION_PGS -> "PGS"
+                    MimeTypes.APPLICATION_DVBSUBS -> "DVB"
+                    else -> format.sampleMimeType?.substringAfterLast('/')?.uppercase() ?: "SUB"
+                }
+                labels.add(listOfNotNull(format.label, format.language, fmt).joinToString(" · "))
                 actions.add {
                     subEnabled = true
                     exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
