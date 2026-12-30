@@ -1,7 +1,7 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#000000">
-    <androidx.media3.ui.PlayerView android:id="@+id/playerView" android:layout_width="match_parent" android:layout_height="match_parent" app:use_controller="false" xmlns:app="http://schemas.android.com/apk/res-auto"/>
+    <SurfaceView android:id="@+id/mpvSurface" android:layout_width="match_parent" android:layout_height="match_parent" />
 
-    <go.ogallery.SubtitleViewCustom android:id="@+id/subCustom" android:layout_width="match_parent" android:layout_height="match_parent"/>
+    
     <View android:id="@+id/scrimTopView" android:layout_width="match_parent" android:layout_height="120dp" android:layout_gravity="top" android:background="@drawable/scrim_top"/>
     <LinearLayout android:id="@+id/topBar" android:orientation="horizontal" android:gravity="center_vertical" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="-20dp" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="0dp">
         <ImageButton android:id="@+id/btnBack" android:layout_width="48dp" android:layout_height="48dp" android:layout_margin="4dp" android:background="@drawable/circle_btn" android:padding="12dp" android:src="@drawable/ic_back" android:contentDescription="btnBack"/>

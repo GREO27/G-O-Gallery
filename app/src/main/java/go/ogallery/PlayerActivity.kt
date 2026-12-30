@@ -1,572 +1,269 @@
 package go.ogallery
-
 import android.content.Intent
-import android.graphics.Color
-import android.graphics.Typeface
-import android.net.Uri
-import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.view.View
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.os.*
+import android.provider.OpenableColumns
+import android.view.*
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
-import androidx.media3.common.*
-import androidx.media3.common.text.CueGroup
-import androidx.media3.exoplayer.ExoPlayer
+import androidx.core.view.*
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import dev.jdtech.mpv.MPVLib
 import go.ogallery.databinding.ActivityPlayerBinding
 import java.io.File
-
-class PlayerActivity : AppCompatActivity() {
+class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     private lateinit var b: ActivityPlayerBinding
     private lateinit var prefs: Prefs
-    private var player: ExoPlayer? = null
+    private var mpv: MPVLib? = null
     private var paths: List<String> = emptyList()
     private var index = 0
-    private var repeatMode = -1
-    private val handler = Handler(Looper.getMainLooper())
+    private var barsVisible = true
+    private var subEnabled = false
+    private var lastSid = 1
+    private var repeatMode = 0
+    private var speed = 1f
+    private var aspectMode = 0
+    private var decoderMode: String? = null
     private var externalSub: String? = null
-    private var lastCues: List<androidx.media3.common.text.Cue> = emptyList()
-    private var subEnabled = true
-    private var lastTap = 0L
-    private var lastTapX = 0f
     private var fontPath: String? = null
-
-    override fun onCreate(s: Bundle?) {
-        super.onCreate(s)
-        prefs = Prefs(this)
-        b = ActivityPlayerBinding.inflate(layoutInflater)
-        if (android.os.Build.VERSION.SDK_INT >= 28) {
-            window.attributes.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-        }
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        applyImmersive()
-        setContentView(b.root)
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(b.bottomBar) { v, insets ->
-            val portrait = resources.configuration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
-            var bottom = insets.getInsetsIgnoringVisibility(androidx.core.view.WindowInsetsCompat.Type.navigationBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout()).bottom
-            if (portrait && android.os.Build.VERSION.SDK_INT < 30 && bottom == 0) {
-                val id = resources.getIdentifier("navigation_bar_height", "dimen", "android")
-                if (id > 0) bottom = resources.getDimensionPixelSize(id)
-            }
-            val base = if (portrait) (16 * resources.displayMetrics.density).toInt() else (4 * resources.displayMetrics.density).toInt()
-            v.setPadding(v.paddingLeft, 0, v.paddingRight, base + if (portrait) bottom else 0)
-            insets
-        }
-        applyBars(resources.configuration)
-        androidx.core.view.ViewCompat.requestApplyInsets(b.root)
-        if (prefs.hideFade) { b.scrimTopView.visibility = View.GONE; b.bottomBar.background = null }
-        paths = intent.getStringArrayListExtra("paths") ?: intent.data?.let { listOf(it.toString()) } ?: emptyList()
-        index = intent.getIntExtra("index", 0)
-        b.btnBack.setOnClickListener { finish() }
-        b.playerView.setOnTouchListener { v, e ->
-            if (prefs.holdSpeed && e.action == android.view.MotionEvent.ACTION_DOWN && (e.x < v.width * 0.25f || e.x > v.width * 0.75f)) {
-                handler.postDelayed({ player?.setPlaybackSpeed(2f); b.seekToast.text = "2x"; b.seekToast.visibility = View.VISIBLE }, 400)
-            }
-            if (e.action == android.view.MotionEvent.ACTION_UP || e.action == android.view.MotionEvent.ACTION_CANCEL) {
-                handler.removeCallbacksAndMessages(null); handler.post(progressRunnable)
-                if (player?.playbackParameters?.speed == 2f) { player?.setPlaybackSpeed(1f); b.seekToast.visibility = View.GONE }
-            }
-            if (e.action == android.view.MotionEvent.ACTION_UP && prefs.tapSide && e.eventTime - e.downTime < 300) {
-                if (e.x < v.width * 0.05f) { move(-1); return@setOnTouchListener true }
-                if (e.x > v.width * 0.95f) { move(1); return@setOnTouchListener true }
-            }
-            if (e.action == android.view.MotionEvent.ACTION_UP) {
-                val now = System.currentTimeMillis()
-                if (now - lastTap < 300) {
-                    val sec = prefs.tapSeconds * 1000L
-                    if (e.x >= v.width * 0.05f && e.x < v.width * 0.20f) { player?.seekTo(((player?.currentPosition ?: 0) - sec).coerceAtLeast(0)); topToast("-" + prefs.tapSeconds) }
-                    else if (e.x > v.width * 0.80f && e.x <= v.width * 0.95f) { player?.seekTo((player?.currentPosition ?: 0) + sec); topToast("+" + prefs.tapSeconds) }
-                    lastTap = 0
-                } else lastTap = now
-            }
-            false
-        }
-        b.btnPlay.setOnClickListener { toggle() }
-        b.btnPrev.setOnClickListener { move(-1) }
-        b.btnNext.setOnClickListener { move(1) }
-        b.btnVolume.setOnClickListener {
-            val p = player ?: return@setOnClickListener
-            p.volume = if (p.volume > 0f) 0f else 1f
-            b.btnVolume.alpha = if (p.volume > 0f) 1f else 0.4f
-        }
-        b.btnMenu.setOnClickListener { showMenu(it) }
-        b.btnInfo.setOnClickListener {
-            repeatMode = (repeatMode + 1) % 4
-            when (repeatMode) {
-                0 -> { player?.shuffleModeEnabled = false; b.btnInfo.setImageResource(R.drawable.ic_repeat); b.btnInfo.alpha = 0.5f; toast("Repeat off") }
-                1 -> { b.btnInfo.setImageResource(R.drawable.ic_repeat_one); b.btnInfo.alpha = 1f; toast("Repeat one") }
-                2 -> { b.btnInfo.setImageResource(R.drawable.ic_repeat_all); b.btnInfo.alpha = 1f; toast("Repeat all") }
-                else -> { player?.shuffleModeEnabled = true; b.btnInfo.setImageResource(R.drawable.ic_shuffle); b.btnInfo.alpha = 1f; toast("Shuffle") }
-            }
-            if (repeatMode < 0) repeatMode = prefs.repeatDefault
-        applyRepeat()
-        }
-        b.btnHide.setOnClickListener { showSubtitleMenu() }
-        b.btnHide.setOnLongClickListener { showSubtitleMenu(); true }
-        b.playerView.setOnClickListener { toggleBars() }
-        b.seek.setLabelFormatter { value -> fmt(value.toLong()) }
-        b.seek.addOnChangeListener { _, value, fromUser ->
-            if (fromUser) player?.seekTo(value.toLong())
-        }
-        start()
-        handler.post(progressRunnable)
-    }
-
-    private fun applyImmersive() {
-        if (!prefs.immersive) return
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN)
-        @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility = (android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-            or android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
-            or android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-            or android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-            or android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-            or android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
-        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
-        androidx.core.view.WindowInsetsControllerCompat(window, window.decorView).apply {
-            hide(androidx.core.view.WindowInsetsCompat.Type.statusBars())
-            hide(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
-            systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        }
-    }
-    override fun onResume() { super.onResume(); applyImmersive() }
-    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) applyImmersive() }
-    private fun applyBars(c: android.content.res.Configuration) {
-        val d = resources.displayMetrics.density
-        fun dp(v: Int) = (v * d).toInt()
-        if (c.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
-            b.topBar.setPadding(dp(8), dp(6), dp(8), 0)
-            b.bottomBar.setPadding(dp(4), 0, dp(4), dp(4))
-        } else {
-            b.topBar.setPadding(dp(8), dp(50), dp(8), 0)
-            b.bottomBar.setPadding(dp(16), 0, dp(16), dp(16))
-        }
-    }
-    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
-        super.onConfigurationChanged(newConfig)
-        applyBars(newConfig)
-        androidx.core.view.ViewCompat.requestApplyInsets(b.root)
-    }
-    private fun currentPath() = paths.getOrNull(index) ?: ""
-    private fun toast(t: String) {
-        b.seekToast.text = t
-        b.seekToast.animate().cancel()
-        b.seekToast.alpha = 0f; b.seekToast.visibility = View.VISIBLE
-        b.seekToast.animate().alpha(1f).setDuration(50).start()
-        b.seekToast.removeCallbacks(null)
-        b.seekToast.postDelayed({
-            b.seekToast.animate().alpha(0f).setDuration(50).withEndAction { b.seekToast.visibility = View.GONE }.start()
-        }, 400)
-    }
-    private fun topToast(t: String) = toast(t)
-
-    private fun toggleBars() {
-        val v = if (b.topBar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        b.topBar.visibility = v; b.bottomBar.visibility = v; b.scrimTopView.visibility = if (prefs.hideFade) View.GONE else v
-    }
-
-    private fun toggle() {
-        val p = player ?: return
-        if (p.isPlaying) p.pause() else p.play()
-        b.btnPlay.setImageResource(if (p.isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
-    }
-
-    private fun applyRepeat() {
-        player?.repeatMode = when (repeatMode) {
-            1 -> Player.REPEAT_MODE_ONE
-            2 -> Player.REPEAT_MODE_ALL
-            else -> Player.REPEAT_MODE_OFF
-        }
-    }
-
-    private fun move(dir: Int) {
-        val next = index + dir
-        if (next in paths.indices) { index = next; start() }
-    }
-
-    private fun start() {
-        val path = currentPath()
-        if (path.isEmpty()) return
-        b.title.text = File(path).name
-        player?.release()
-        val dataSources = androidx.media3.datasource.DefaultDataSource.Factory(this)
-        val sources = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
-            this, io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegSubtitleExtractorsFactory()
-        ).setDataSourceFactory(dataSources)
-        val trackSelector = androidx.media3.exoplayer.trackselection.DefaultTrackSelector(this).apply {
-            setParameters(buildUponParameters().setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, !subEnabled))
-        }
-        val exo = ExoPlayer.Builder(this)
-            .setTrackSelector(trackSelector)
-            .setRenderersFactory(SubtitleSupport.renderersFactory(this, "hw+") { 0 })
-            .setMediaSourceFactory(sources)
-            .build()
-        player = exo
-        b.playerView.player = exo
-        b.playerView.subtitleView?.visibility = View.GONE
-        val builder = MediaItem.Builder().setUri(Uri.fromFile(File(path)))
-        externalSub?.let { java.io.File(it) }?.takeIf { it.exists() }?.let { sub ->
-            val mime = when (sub.extension.lowercase()) {
-                "vtt" -> MimeTypes.TEXT_VTT
-                "ass", "ssa" -> MimeTypes.TEXT_SSA
-                "ttml" -> MimeTypes.APPLICATION_TTML
-                else -> MimeTypes.APPLICATION_SUBRIP
-            }
-            builder.setSubtitleConfigurations(listOf(
-                MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(sub))
-                    .setMimeType(mime).setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()
-            ))
-        }
-        exo.setMediaItem(builder.build())
-        exo.addListener(object : Player.Listener {
-            override fun onCues(cueGroup: CueGroup) {
-                lastCues = cueGroup.cues
-                b.subCustom.text = if (subEnabled) cueGroup.cues.mapNotNull { it.text?.toString() }.joinToString("\n") else ""
-                applySubStyle()
-            }
-            override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_ENDED && repeatMode == 3) { index = paths.indices.random(); start() }
-            }
-            override fun onTracksChanged(tracks: Tracks) {
-                val hasText = tracks.groups.any { it.type == C.TRACK_TYPE_TEXT }
-                if (hasText) {
-                    exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
-                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
-                }
-            }
-        })
-        applyRepeat()
-        exo.prepare()
-        exo.play()
-        b.btnPlay.setImageResource(R.drawable.ic_pause)
-    }
-
-    fun applySubStyle() {
-        b.subCustom.apply {
-            textSizeSp = prefs.subSize.toFloat()
-            color = when (prefs.subColor) { 1 -> Color.YELLOW; 2 -> Color.CYAN; 3 -> Color.GREEN; else -> Color.WHITE }
-            outlineSize = if (prefs.subOutline) prefs.subOutlineSize else 0
-            bgSize = prefs.subBgSize; bgOpacity = prefs.subBgOpacity
-            bold = prefs.subBold; bottomPercent = prefs.subBottom; fontFile = fontPath
-            if (!subEnabled) text = ""
-            invalidate()
-        }
-    }
-
-    private val progressRunnable = object : Runnable {
+    private var muted = false
+    private var slideshow: Runnable? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val progress = object : Runnable {
         override fun run() {
-            val p = player
-            if (p != null && p.duration > 0) {
-                b.seek.valueTo = p.duration.coerceAtLeast(1).toFloat()
-                if (!b.seek.isPressed) b.seek.value = p.currentPosition.toFloat().coerceIn(0f, b.seek.valueTo)
-                b.time.text = fmt(p.currentPosition)
-                b.duration.text = fmt(p.duration)
-            }
+            val pos = mpv?.getPropertyDouble("time-pos") ?: 0.0
+            val dur = mpv?.getPropertyDouble("duration") ?: 0.0
+            if (dur > 0) { b.seek.valueTo = dur.toFloat().coerceAtLeast(1f); b.seek.value = pos.toFloat().coerceIn(0f, b.seek.valueTo) }
+            b.time.text = fmt((pos * 1000).toLong()); b.duration.text = fmt((dur * 1000).toLong())
             handler.postDelayed(this, 500)
         }
     }
-
-    override fun onPause() {
-        super.onPause()
-        if (!prefs.backgroundPlay) player?.pause()
+    override fun onCreate(s: Bundle?) {
+        super.onCreate(s)
+        prefs = Prefs(this); b = ActivityPlayerBinding.inflate(layoutInflater); setContentView(b.root)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        paths = intent.getStringArrayListExtra("paths") ?: listOfNotNull(intent.data?.path)
+        index = intent.getIntExtra("index", 0).coerceIn(0, (paths.size - 1).coerceAtLeast(0))
+        repeatMode = prefs.repeatDefault
+        applyBars(resources.configuration); applyImmersive(); setupInsets()
+        b.btnBack.setOnClickListener { finish() }
+        b.btnPlay.setOnClickListener { togglePlay() }
+        b.btnPrev.setOnClickListener { move(-1) }; b.btnNext.setOnClickListener { move(1) }
+        b.btnInfo.setOnClickListener { cycleRepeat() }
+        b.btnVolume.setOnClickListener { muted = !muted; mpv?.setPropertyBoolean("mute", muted); toast(if (muted) "Mute" else "Volume") }
+        b.btnHide.alpha = 0.5f
+        b.btnHide.setOnClickListener { toggleSub() }
+        b.btnHide.setOnLongClickListener { showSubtitleMenu(); true }
+        b.btnMenu.setOnClickListener { showMenu(it) }
+        b.mpvSurface.setOnClickListener { toggleBars() }
+        b.seek.addOnChangeListener { _, v, fromUser -> if (fromUser) mpv?.setPropertyDouble("time-pos", v.toDouble()) }
+        b.seek.setLabelFormatter { fmt(it.toLong() * 1000) }
+        initMpv(); handler.post(progress)
     }
-
-    private fun fmt(ms: Long): String {
-        val s = ms / 1000
-        return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s % 3600 / 60, s % 60)
-        else "%02d:%02d".format(s / 60, s % 60)
+    private fun initMpv() {
+        mpv = MPVLib.create(this)
+        mpv?.apply {
+            setOptionString("vo", "gpu"); setOptionString("gpu-context", "android")
+            setOptionString("hwdec", hwdec()); setOptionString("sub-auto", "fuzzy")
+            setOptionString("embeddedfonts", "yes"); setOptionString("sub-ass-override", "no")
+            setOptionString("sid", "no"); setOptionString("keep-open", "yes")
+            init(); addObserver(this@PlayerActivity)
+        }
+        b.mpvSurface.holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(h: SurfaceHolder) { mpv?.attachSurface(h.surface); loadCurrent() }
+            override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, ht: Int) { mpv?.setPropertyString("android-surface-size", "${w}x$ht") }
+            override fun surfaceDestroyed(h: SurfaceHolder) { mpv?.detachSurface() }
+        })
     }
-
-    private fun speedPicker() {
-        val speeds = floatArrayOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f)
-        val currentSpeed = player?.playbackParameters?.speed ?: 1f
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Speed")
-            .setSingleChoiceItems(speeds.map { "${it}x" }.toTypedArray(), speeds.indexOfFirst { it == currentSpeed }) { d, i -> d.dismiss()
-                player?.setPlaybackSpeed(speeds[i])
-                toast("${speeds[i]}x")
+    private fun hwdec() = when (decoderMode ?: prefs.defaultDecoder) { "hw" -> "mediacodec"; "sw" -> "no"; else -> "mediacodec-copy" }
+    private fun loadCurrent() {
+        if (paths.isEmpty()) return
+        val path = paths[index]; b.title.text = File(path).name
+        mpv?.setPropertyString("hwdec", hwdec())
+        mpv?.command(arrayOf("loadfile", path, "replace"))
+        externalSub?.let { mpv?.command(arrayOf("sub-add", it, "select")) }
+        mpv?.setPropertyString("sid", if (subEnabled) lastSid.toString() else "no")
+        mpv?.setPropertyBoolean("pause", false); b.btnPlay.setImageResource(R.drawable.ic_pause)
+        applyRepeat(); applySubStyle()
+    }
+    private fun togglePlay() {
+        val paused = mpv?.getPropertyBoolean("pause") ?: false
+        mpv?.setPropertyBoolean("pause", !paused)
+        b.btnPlay.setImageResource(if (paused) R.drawable.ic_pause else R.drawable.ic_play)
+    }
+    private fun move(d: Int) { val n = index + d; if (n in paths.indices) { index = n; loadCurrent() } }
+    private fun cycleRepeat() { repeatMode = (repeatMode + 1) % 4; applyRepeat(); toast(arrayOf("Repeat off","Repeat one","Repeat all","Shuffle")[repeatMode]) }
+    private fun applyRepeat() {
+        mpv?.setPropertyString("loop-file", if (repeatMode == 1) "inf" else "no")
+        b.btnInfo.setImageResource(when (repeatMode) { 1 -> R.drawable.ic_repeat_one; 2 -> R.drawable.ic_repeat_all; 3 -> R.drawable.ic_shuffle; else -> R.drawable.ic_repeat })
+        b.btnInfo.alpha = if (repeatMode == 0) 0.5f else 1f
+    }
+    private fun toggleSub() {
+        subEnabled = !subEnabled; b.btnHide.alpha = if (subEnabled) 1f else 0.5f
+        mpv?.setPropertyString("sid", if (subEnabled) lastSid.toString() else "no")
+        toast(if (subEnabled) "Subtitle on" else "Subtitle off")
+    }
+    private fun showSubtitleMenu() {
+        MaterialAlertDialogBuilder(this).setTitle("Subtitle")
+            .setItems(arrayOf("Pilih trek subtitle", "File subtitle", "Atur subtitle")) { _, i ->
+                when (i) { 0 -> showTrackPicker(); 1 -> pickFile(4101); else -> showSubtitleCustomize() }
             }.show()
     }
-
+    private fun showTrackPicker() {
+        val count = mpv?.getPropertyInt("track-list/count") ?: 0
+        val labels = mutableListOf("Mati"); val ids = mutableListOf(-1); val codecs = mutableListOf("")
+        for (i in 0 until count) {
+            if (mpv?.getPropertyString("track-list/$i/type") != "sub") continue
+            val id = mpv?.getPropertyInt("track-list/$i/id") ?: continue
+            val codec = mpv?.getPropertyString("track-list/$i/codec") ?: "sub"
+            labels.add(listOfNotNull(mpv?.getPropertyString("track-list/$i/title"), mpv?.getPropertyString("track-list/$i/lang"), "[${codec.uppercase()}]").joinToString(" · "))
+            ids.add(id); codecs.add(codec)
+        }
+        externalSub?.let { labels.add(File(it).name); ids.add(-2); codecs.add(File(it).extension) }
+        MaterialAlertDialogBuilder(this).setTitle("Pilih trek subtitle")
+            .setSingleChoiceItems(labels.toTypedArray(), if (!subEnabled) 0 else ids.indexOf(lastSid).coerceAtLeast(0)) { d, i ->
+                when (ids[i]) {
+                    -1 -> { subEnabled = false; mpv?.setPropertyString("sid", "no") }
+                    -2 -> { subEnabled = true; externalSub?.let { mpv?.command(arrayOf("sub-add", it, "select")) } }
+                    else -> { subEnabled = true; lastSid = ids[i]; mpv?.setPropertyInt("sid", ids[i]); applySubStyle(codecs[i]) }
+                }
+                b.btnHide.alpha = if (subEnabled) 1f else 0.5f; d.dismiss()
+            }.show()
+    }
+    private fun applySubStyle(codec: String = "") {
+        val rich = codec.lowercase() in listOf("ass","ssa","ttml","xml") || externalSub?.let { File(it).extension.lowercase() in listOf("ass","ssa","ttml","xml") } == true
+        mpv?.apply {
+            if (rich) { setPropertyString("sub-ass-override", "no"); setPropertyString("embeddedfonts", "yes") }
+            else {
+                setPropertyString("sub-ass-override", "force")
+                setPropertyDouble("sub-scale", prefs.subSize / 18.0)
+                setPropertyInt("sub-pos", 100 - prefs.subBottom)
+                setPropertyString("sub-bold", if (prefs.subBold) "yes" else "no")
+                setPropertyDouble("sub-border-size", prefs.subOutlineSize.toDouble())
+                setPropertyString("sub-color", arrayOf("#FFFFFF","#FFFF00","#00FFFF","#00FF00")[prefs.subColor])
+                fontPath?.let { setPropertyString("sub-fonts-dir", File(it).parent ?: "") }
+            }
+        }
+    }
     private fun showMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
-        listOf("Rename", "Speed", "Aspect ratio", "Change orientation", "Slideshow").forEach { menu.menu.add(it) }
+        listOf("Rename","Speed","Aspect ratio","Change orientation","Slideshow","Decoder: ${decoderLabel()}").forEach { menu.menu.add(it) }
         menu.setOnMenuItemClickListener {
-            when (it.title) {
-                "Rename" -> {
-                    val input = com.google.android.material.textfield.TextInputEditText(this).apply { setText(File(currentPath()).nameWithoutExtension) }
-                    val inputLayout = com.google.android.material.textfield.TextInputLayout(this, null, com.google.android.material.R.attr.textInputStyle).apply {
-                        boxBackgroundMode = com.google.android.material.textfield.TextInputLayout.BOX_BACKGROUND_OUTLINE
-                        setBoxCornerRadii(36f, 36f, 36f, 36f)
-                        hint = "Name"
-                        addView(input)
-                    }
-                    val renameContainer = android.widget.FrameLayout(this).apply {
-                        val pad = (20 * resources.displayMetrics.density).toInt()
-                        setPadding(pad, pad / 2, pad, 0)
-                        addView(inputLayout)
-                    }
-                    com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Rename").setView(renameContainer)
-                        .setPositiveButton("OK") { _, _ ->
-                            val f = File(currentPath()); val dest = File(f.parent, input.text.toString() + "." + f.extension)
-                            if (f.renameTo(dest)) { paths = paths.toMutableList().also { it[index] = dest.absolutePath }; b.title.text = dest.name; toast("Renamed") } else toast("Rename failed")
-                        }.setNegativeButton("Cancel", null).show()
-                }
-                "Speed" -> speedPicker()
-                "Change orientation" -> {
-                    requestedOrientation = if (resources.configuration.orientation ==
-                        android.content.res.Configuration.ORIENTATION_PORTRAIT)
-                        android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                    else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                }
-                "Open with" -> {
-                    val intent = Intent(Intent.ACTION_VIEW).apply {
-                        setDataAndType(Uri.fromFile(File(currentPath())), "video/*")
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    try { startActivity(intent) } catch (_: Exception) { toast("No app found") }
-                }
-                "Aspect ratio" -> {
-                    val modes = arrayOf("Fit", "Fill", "Zoom")
-                    val checkedAspect = when (b.playerView.resizeMode) {
-                        androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL -> 1
-                        androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> 2
-                        else -> 0
-                    }
-                    com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Aspect ratio")
-                        .setSingleChoiceItems(modes, checkedAspect) { d, i -> d.dismiss()
-                            b.playerView.resizeMode = when (i) {
-                                1 -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL
-                                2 -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                                else -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
-                            }
-                            toast(modes[i])
-                        }.show()
-                }
-                "Slideshow" -> showSlideshowSettings()
-                else -> toast(it.title.toString())
-            }
-            true
-        }
-        menu.show()
+            when (it.title.toString().substringBefore(':')) {
+                "Rename" -> rename(); "Speed" -> speedPicker(); "Aspect ratio" -> aspectPicker()
+                "Change orientation" -> requestedOrientation = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                "Slideshow" -> slideshowDialog(); "Decoder" -> decoderPicker()
+            }; true
+        }; menu.show()
     }
-
-    private fun showSubtitleMenu() {
-        val items = arrayOf("Pilih trek subtitle", "File subtitle", "Atur subtitle")
-        val layout = android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            setPadding(48, 16, 48, 16)
-        }
-        lateinit var dialog: androidx.appcompat.app.AlertDialog
-        items.forEachIndexed { which, label ->
-            if (which > 0) layout.addView(android.view.View(this).apply {
-                layoutParams = android.widget.LinearLayout.LayoutParams(-1, 1)
-                setBackgroundColor(android.graphics.Color.argb(40, 128, 128, 128))
-            })
-            layout.addView(android.widget.TextView(this).apply {
-                text = label; textSize = 16f
-                minimumHeight = (52 * resources.displayMetrics.density).toInt()
-                gravity = android.view.Gravity.CENTER_VERTICAL
-                setOnClickListener {
-                    dialog.dismiss()
-                    when (which) {
-                        0 -> showTrackPicker()
-                        1 -> pickFile(4101)
-                        else -> showSubtitleCustomize()
-                    }
-                }
-            })
-        }
-        dialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-            .setTitle("Subtitle").setView(layout).show()
+    private fun decoderLabel() = when (decoderMode ?: prefs.defaultDecoder) { "hw" -> "HW"; "sw" -> "SW"; else -> "HW+" }
+    private fun decoderPicker() {
+        val labels = arrayOf("HW (Hardware saja)","HW+ (Auto + fallback)","SW (Software)"); val values = arrayOf("hw","hw_plus","sw")
+        MaterialAlertDialogBuilder(this).setTitle("Decoder").setSingleChoiceItems(labels, values.indexOf(decoderMode ?: prefs.defaultDecoder)) { d, i ->
+            decoderMode = values[i]; mpv?.setPropertyString("hwdec", hwdec()); toast("Decoder: ${labels[i]}"); d.dismiss()
+        }.show()
     }
-
-    private var slideshowRunnable: Runnable? = null
-    private fun showSlideshowSettings() {
-        val anims = arrayOf("Fade", "Slide", "None")
-        val intervals = arrayOf("Video length", "5 seconds", "10 seconds", "30 seconds", "60 seconds")
-        val layout = android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            setPadding(48, 24, 48, 16)
-        }
-        fun row(label: String, value: () -> String, click: (android.widget.TextView) -> Unit) {
-            val tv = android.widget.TextView(this).apply {
-                text = label + "\n" + value(); textSize = 16f
-                minimumHeight = (56 * resources.displayMetrics.density).toInt()
-                gravity = android.view.Gravity.CENTER_VERTICAL
-            }
-            tv.setOnClickListener { click(tv) }
-            layout.addView(tv)
-        }
-        row("Animation", { anims[prefs.slideshowAnim] }) { tv ->
-            com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Animation")
-                .setSingleChoiceItems(anims, prefs.slideshowAnim) { d, i ->
-                    prefs.slideshowAnim = i; tv.text = "Animation\n" + anims[i]; d.dismiss()
-                }.show()
-        }
-        row("Interval", { intervals[prefs.slideshowInterval] }) { tv ->
-            com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Interval")
-                .setSingleChoiceItems(intervals, prefs.slideshowInterval) { d, i ->
-                    prefs.slideshowInterval = i; tv.text = "Interval\n" + intervals[i]; d.dismiss()
-                }.show()
-        }
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Slideshow")
-            .setView(layout)
-            .setNegativeButton("Batal", null)
-            .setPositiveButton("Mulai") { _, _ -> startSlideshow() }
-            .show()
+    private fun speedPicker() {
+        val values = floatArrayOf(0.5f,0.75f,1f,1.25f,1.5f,2f)
+        MaterialAlertDialogBuilder(this).setTitle("Speed").setSingleChoiceItems(values.map { "${it}x" }.toTypedArray(), values.indexOf(speed)) { d, i ->
+            speed = values[i]; mpv?.setPropertyDouble("speed", speed.toDouble()); d.dismiss()
+        }.show()
     }
-
-    private fun startSlideshow() {
-        slideshowRunnable?.let { handler.removeCallbacks(it) }
-        val seconds = listOf(0, 5, 10, 30, 60)[prefs.slideshowInterval]
-        val delay = if (seconds > 0) seconds * 1000L
-            else ((player?.duration ?: 0) - (player?.currentPosition ?: 0)).coerceAtLeast(1000L)
-        val runnable = Runnable {
-            when (prefs.slideshowAnim) {
-                0 -> b.playerView.animate().alpha(0f).setDuration(300).withEndAction {
-                    move(1); b.playerView.animate().alpha(1f).setDuration(300).start(); startSlideshow()
-                }.start()
-                1 -> b.playerView.animate().translationX(-b.playerView.width.toFloat()).setDuration(300).withEndAction {
-                    move(1); b.playerView.translationX = b.playerView.width.toFloat()
-                    b.playerView.animate().translationX(0f).setDuration(300).start(); startSlideshow()
-                }.start()
-                else -> { move(1); startSlideshow() }
-            }
-        }
-        slideshowRunnable = runnable
-        handler.postDelayed(runnable, delay)
-        toast("Slideshow")
+    private fun aspectPicker() {
+        MaterialAlertDialogBuilder(this).setTitle("Aspect ratio").setSingleChoiceItems(arrayOf("Fit","Fill","Zoom"), aspectMode) { d, i ->
+            aspectMode = i; mpv?.setPropertyDouble("panscan", if (i == 0) 0.0 else 1.0); d.dismiss()
+        }.show()
     }
-
-    private fun showTrackPicker() {
-        val exo = player ?: return
-        val groups = exo.currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
-        val labels = mutableListOf("Mati")
-        var checkedTrack = if (subEnabled) -1 else 0
-        val actions = mutableListOf<() -> Unit>({
-            subEnabled = false
-            exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
-                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
-        })
-        groups.forEach { group ->
-            for (i in 0 until group.length) {
-                val format = group.getTrackFormat(i)
-                if (group.isTrackSelected(i) && subEnabled) checkedTrack = labels.size
-                labels.add(format.label ?: format.language ?: "Trek")
-                actions.add {
-                    subEnabled = true
-                    exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
-                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                        .setOverrideForType(androidx.media3.common.TrackSelectionOverride(group.mediaTrackGroup, i))
-                        .build()
-                }
-            }
-        }
-        externalSub?.let { labels.add(java.io.File(it).name); actions.add { subEnabled = true; start() } }
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Pilih trek subtitle")
-            .setSingleChoiceItems(labels.toTypedArray(), checkedTrack) { d, i -> actions[i](); d.dismiss() }.show()
+    private fun rename() {
+        val file = File(paths[index]); val input = EditText(this).apply { setText(file.nameWithoutExtension) }
+        MaterialAlertDialogBuilder(this).setTitle("Rename").setView(input).setPositiveButton("OK") { _, _ ->
+            val dest = File(file.parent, input.text.toString() + "." + file.extension)
+            if (file.renameTo(dest)) { paths = paths.toMutableList().also { it[index] = dest.absolutePath }; b.title.text = dest.name; toast("Renamed") } else toast("Rename failed")
+        }.setNegativeButton("Cancel", null).show()
     }
-
+    private fun slideshowDialog() {
+        MaterialAlertDialogBuilder(this).setTitle("Slideshow").setMessage("Mulai slideshow?").setPositiveButton("Mulai") { _, _ ->
+            slideshow?.let { handler.removeCallbacks(it) }
+            val r = object : Runnable { override fun run() { move(1); handler.postDelayed(this, 10000) } }
+            slideshow = r; handler.postDelayed(r, 10000)
+        }.setNegativeButton("Batal", null).show()
+    }
     private fun showSubtitleCustomize() {
-        val layout = android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            setPadding(48, 24, 48, 24)
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48,24,48,24) }
+        fun slider(label: String, min: Int, max: Int, value: Int, set: (Int) -> Unit) {
+            val tv = TextView(this).apply { text = "$label: $value" }; layout.addView(tv)
+            layout.addView(SeekBar(this).apply { this.max = max - min; progress = value - min
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(s: SeekBar?, p: Int, f: Boolean) { val v = p + min; tv.text = "$label: $v"; set(v); applySubStyle() }
+                    override fun onStartTrackingTouch(s: SeekBar?) {}; override fun onStopTrackingTouch(s: SeekBar?) {}
+                }) })
         }
-        fun slider(label: String, min: Int, max: Int, value: Int, onChange: (Int) -> Unit) {
-            val header = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.HORIZONTAL }
-            val tv = android.widget.TextView(this).apply { text = value.toString(); gravity = android.view.Gravity.END }
-            header.addView(android.widget.TextView(this).apply {
-                text = label
-                layoutParams = android.widget.LinearLayout.LayoutParams(0, -2, 1f)
-            })
-            header.addView(tv)
-            header.setPadding(0, (12 * resources.displayMetrics.density).toInt(), 0, 0)
-            val sb = android.widget.SeekBar(this).apply {
-                this.max = max - min; progress = value - min
-                setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(s: android.widget.SeekBar?, p: Int, f: Boolean) {
-                        val v = p + min; tv.text = v.toString(); onChange(v); applySubStyle()
-                    }
-                    override fun onStartTrackingTouch(s: android.widget.SeekBar?) {}
-                    override fun onStopTrackingTouch(s: android.widget.SeekBar?) {}
-                })
-            }
-            layout.addView(header); layout.addView(sb)
-        }
-        layout.addView(com.google.android.material.button.MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            text = "Custom font"; isAllCaps = false
-            cornerRadius = (24 * resources.displayMetrics.density).toInt()
-            setOnClickListener { pickFile(4102) }
-        })
-        slider("Size", 10, 40, prefs.subSize) { prefs.subSize = it }
-        slider("Bottom distance (%)", 0, 40, prefs.subBottom) { prefs.subBottom = it }
-        slider("Bold size", 0, 3, prefs.subBoldSize) { prefs.subBoldSize = it }
-        slider("Outline size", 0, 10, prefs.subOutlineSize) { prefs.subOutlineSize = it }
-        slider("Background size", 0, 30, prefs.subBgSize) { prefs.subBgSize = it }
-        slider("Background opacity (%)", 0, 100, prefs.subBgOpacity) { prefs.subBgOpacity = it }
-        layout.addView(android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.HORIZONTAL
-            addView(android.widget.CheckBox(this@PlayerActivity).apply {
-                text = "Bold"; isChecked = prefs.subBold
-                layoutParams = android.widget.LinearLayout.LayoutParams(0, -2, 1f)
-                setOnCheckedChangeListener { _, c -> prefs.subBold = c; applySubStyle() }
-            })
-            addView(android.widget.CheckBox(this@PlayerActivity).apply {
-                text = "Outline"; isChecked = prefs.subOutline
-                layoutParams = android.widget.LinearLayout.LayoutParams(0, -2, 1f)
-                setOnCheckedChangeListener { _, c -> prefs.subOutline = c; applySubStyle() }
-            })
-        })
-        val colors = arrayOf("White", "Yellow", "Cyan", "Green")
-        layout.addView(android.widget.TextView(this).apply { text = "Color" })
-        layout.addView(android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.HORIZONTAL
-            colors.forEachIndexed { pos, name ->
-                addView(com.google.android.material.chip.Chip(this@PlayerActivity).apply {
-                    text = name; isCheckable = true; isChecked = prefs.subColor == pos
-                    setOnClickListener {
-                        prefs.subColor = pos; applySubStyle()
-                        for (j in 0 until (parent as android.widget.LinearLayout).childCount) {
-                            ((parent as android.widget.LinearLayout).getChildAt(j) as com.google.android.material.chip.Chip).isChecked = j == pos
-                        }
-                    }
-                })
-            }
-        })
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Atur subtitle")
-            .setView(android.widget.ScrollView(this).apply { addView(layout) })
-            .setPositiveButton("OK", null).show()
+        layout.addView(Button(this).apply { text = "Custom font"; setOnClickListener { pickFile(4102) } })
+        slider("Size",10,40,prefs.subSize){prefs.subSize=it}
+        slider("Bottom distance (%)",0,40,prefs.subBottom){prefs.subBottom=it}
+        slider("Bold size",0,3,prefs.subBoldSize){prefs.subBoldSize=it}
+        slider("Outline size",0,10,prefs.subOutlineSize){prefs.subOutlineSize=it}
+        slider("Background size",0,30,prefs.subBgSize){prefs.subBgSize=it}
+        slider("Background opacity (%)",0,100,prefs.subBgOpacity){prefs.subBgOpacity=it}
+        MaterialAlertDialogBuilder(this).setTitle("Atur subtitle").setView(ScrollView(this).apply{addView(layout)}).setPositiveButton("OK",null).show()
     }
-
-    private fun pickFile(code: Int) {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
-        }
-        @Suppress("DEPRECATION") startActivityForResult(intent, code)
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (resultCode != RESULT_OK) return
+    private fun pickFile(code: Int) { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type="*/*" }, code) }
+    @Deprecated("Deprecated") override fun onActivityResult(req: Int, res: Int, data: Intent?) {
+        super.onActivityResult(req,res,data); if (res != RESULT_OK) return
         val uri = data?.data ?: return
-        try {
+        Thread { try {
             var name = "picked.srt"
-            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                if (c.moveToFirst()) name = c.getString(0) ?: name
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) name = it.getString(0) ?: name }
+            val out = File(File(cacheDir,"subtitle").apply{mkdirs()}, name)
+            contentResolver.openInputStream(uri)?.use { i -> out.outputStream().use { i.copyTo(it) } }
+            runOnUiThread {
+                if (req == 4101) { externalSub = out.absolutePath; subEnabled = true; mpv?.command(arrayOf("sub-add", out.absolutePath, "select")); toast("Subtitle: $name") }
+                else { fontPath = out.absolutePath; applySubStyle() }
             }
-            val dir = File(cacheDir, "subtitle"); dir.mkdirs()
-            val out = File(dir, name)
-            contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } }
-            if (requestCode == 4101) { externalSub = out.absolutePath; toast("Subtitle: $name"); start() }
-            else if (requestCode == 4102) { fontPath = out.absolutePath; applySubStyle() }
-        } catch (e: Exception) { toast("Failed: ${e.message}") }
+        } catch (e: Exception) { runOnUiThread { toast("Failed: ${e.message}") } } }.start()
     }
-
-    override fun onDestroy() {
-        slideshowRunnable?.let { handler.removeCallbacks(it) }
-        handler.removeCallbacks(progressRunnable)
-        player?.release()
-        super.onDestroy()
+    private fun toggleBars() {
+        barsVisible = !barsVisible; val v = if (barsVisible) View.VISIBLE else View.GONE
+        b.topBar.visibility = v; b.bottomBar.visibility = v
+        b.scrimTopView.visibility = if (prefs.hideFade) View.GONE else v
+        if (prefs.hideFade) b.bottomBar.background = null
     }
+    private fun applyBars(c: Configuration) {
+        val land = c.orientation == Configuration.ORIENTATION_LANDSCAPE; val d = resources.displayMetrics.density
+        b.topBar.setPadding((8*d).toInt(), ((if(land)6 else 50)*d).toInt(), (8*d).toInt(), 0)
+        b.bottomBar.setPadding(((if(land)4 else 16)*d).toInt(),0,((if(land)4 else 16)*d).toInt(),((if(land)4 else 16)*d).toInt())
+    }
+    private fun setupInsets() {
+        ViewCompat.setOnApplyWindowInsetsListener(b.bottomBar) { v, insets ->
+            val nav = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout())
+            var bottom = nav.bottom
+            if (Build.VERSION.SDK_INT < 30 && bottom == 0 && resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE) {
+                val id = resources.getIdentifier("navigation_bar_height","dimen","android"); if (id > 0) bottom = resources.getDimensionPixelSize(id)
+            }
+            val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val base = ((if(land)4 else 16)*resources.displayMetrics.density).toInt()
+            v.setPadding(v.paddingLeft,v.paddingTop,v.paddingRight,base + if(land)0 else bottom); insets
+        }; ViewCompat.requestApplyInsets(b.root)
+    }
+    private fun applyImmersive() {
+        if (!prefs.immersive) return
+        @Suppress("DEPRECATION") window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.statusBars()); hide(WindowInsetsCompat.Type.navigationBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+    override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); applyBars(c); ViewCompat.requestApplyInsets(b.root); applyImmersive() }
+    override fun onResume() { super.onResume(); applyImmersive() }
+    override fun onPause() { super.onPause(); if (!prefs.backgroundPlay) mpv?.setPropertyBoolean("pause", true) }
+    override fun onDestroy() { slideshow?.let{handler.removeCallbacks(it)}; handler.removeCallbacks(progress); mpv?.removeObserver(this); mpv?.destroy(); mpv=null; super.onDestroy() }
+    override fun eventProperty(name: String) {}
+    override fun eventProperty(name: String, value: Long) {}
+    override fun eventProperty(name: String, value: Double) {}
+    override fun eventProperty(name: String, value: Boolean) {}
+    override fun eventProperty(name: String, value: String) {}
+    override fun event(eventId: Int) { runOnUiThread { if (mpv?.getPropertyBoolean("eof-reached") == true) when(repeatMode){2->move(1);3->{index=paths.indices.random();loadCurrent()}} } }
+    private fun toast(msg: String) { b.seekToast.text=msg; b.seekToast.visibility=View.VISIBLE; handler.postDelayed({b.seekToast.visibility=View.GONE},400) }
+    private fun fmt(ms: Long): String { val s=ms/1000; return "%02d:%02d".format(s/60,s%60) }
 }

@@ -378,6 +378,19 @@ class MainActivity : AppCompatActivity() {
                     r.release()
                     frame?.let { Bitmap.createScaledBitmap(it, 320, 180, true) }
                 }
+            } catch (_: Exception) { null } ?: try {
+                val cacheFile = java.io.File(cacheDir, "thumbs/" + (video.path + video.date).hashCode() + ".jpg")
+                if (cacheFile.exists()) android.graphics.BitmapFactory.decodeFile(cacheFile.absolutePath)
+                else {
+                    val r = MediaMetadataRetriever(); r.setDataSource(video.path)
+                    val frame = r.getFrameAtTime(0); r.release()
+                    frame?.let {
+                        val scaled = Bitmap.createScaledBitmap(it, 320, 180, true)
+                        cacheFile.parentFile?.mkdirs()
+                        cacheFile.outputStream().use { out -> scaled.compress(Bitmap.CompressFormat.JPEG, 85, out) }
+                        scaled
+                    }
+                }
             } catch (_: Exception) { null }
             runOnUiThread { if (iv.tag == video.path && bmp != null) iv.setImageBitmap(bmp) }
         }
