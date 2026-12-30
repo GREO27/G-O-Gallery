@@ -67,7 +67,6 @@ class DoomscrollActivity : AppCompatActivity() {
         PagerSnapHelper().attachToRecyclerView(b.pager)
         b.pager.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
-                if (newState == RecyclerView.SCROLL_STATE_DRAGGING) attachedView?.alpha = 0f
                 if (newState == RecyclerView.SCROLL_STATE_IDLE) {
                     val pos = layoutManager.findFirstVisibleItemPosition()
                     if (pos >= 0 && pos != currentPos) playAt(pos)
@@ -115,14 +114,6 @@ class DoomscrollActivity : AppCompatActivity() {
             .setMediaSourceFactory(sources)
             .build()
         created.repeatMode = Player.REPEAT_MODE_ONE
-        created.addListener(object : Player.Listener {
-            override fun onRenderedFirstFrame() {
-                if (created == player) {
-                    attachedView?.alpha = 1f
-                    attachedView?.visibility = android.view.View.VISIBLE
-                }
-            }
-        })
         return created
     }
 
@@ -147,7 +138,6 @@ class DoomscrollActivity : AppCompatActivity() {
         currentPos = pos
         val holder = b.pager.findViewHolderForAdapterPosition(pos) as? VideoAdapter.H ?: return
         val usePreloaded = preloadPlayer != null && preloadPos == pos
-        attachedView?.alpha = 0f
         attachedView?.player = null
         if (usePreloaded) {
             val old = player
@@ -161,7 +151,6 @@ class DoomscrollActivity : AppCompatActivity() {
             preloadPos = -1
         }
         attachedView = holder.bind.playerView
-        holder.bind.playerView.alpha = 0f
         holder.bind.playerView.visibility = android.view.View.VISIBLE
         holder.bind.playerView.player = player
         b.title.text = File(paths[pos]).name
@@ -208,7 +197,6 @@ class DoomscrollActivity : AppCompatActivity() {
             H(ItemDoomscrollVideoBinding.inflate(layoutInflater, p, false))
         override fun getItemCount() = paths.size
         override fun onBindViewHolder(h: H, i: Int) {
-            if (i != currentPos) h.bind.playerView.alpha = 0f
             if (i != currentPos && h.bind.playerView == attachedView) {
                 h.bind.playerView.player = null
                 attachedView = null
