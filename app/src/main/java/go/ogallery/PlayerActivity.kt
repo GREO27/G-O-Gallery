@@ -249,8 +249,7 @@ class PlayerActivity : AppCompatActivity() {
         }
         if (effectiveDecoder == "sw") {
             try {
-                val lib = io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegLibrary
-                android.util.Log.i("GO-Decoder", "sw available=" + lib.isAvailable() + " path=" + path)
+                android.util.Log.i("GO-Decoder", "sw available=" + io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegLibrary.isAvailable() + " path=" + path)
             } catch (e: Exception) { android.util.Log.e("GO-Decoder", "FfmpegLibrary check failed", e) }
         }
         exo.addListener(object : Player.Listener {
@@ -624,7 +623,7 @@ class PlayerActivity : AppCompatActivity() {
             val dir = File(cacheDir, "subtitle"); dir.mkdirs()
             val out = File(dir, name)
             contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it) } }
-            if (requestCode == 4101) { externalSub = out.absolutePath; subEnabled = true; toast("Subtitle: $name"); start(player?.currentPosition ?: 0L, player?.playWhenReady ?: true, player?.playbackSpeed ?: 1f) }
+            if (requestCode == 4101) { externalSub = out.absolutePath; subEnabled = true; toast("Subtitle: $name"); start(player?.currentPosition ?: 0L, player?.playWhenReady ?: true, player?.playbackParameters?.speed ?: 1f) }
             else if (requestCode == 4102) { fontPath = out.absolutePath; applySubStyle() }
         } catch (e: Exception) { toast("Failed: ${e.message}") }
     }
