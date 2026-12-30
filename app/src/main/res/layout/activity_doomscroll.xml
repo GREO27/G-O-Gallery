@@ -2,8 +2,8 @@
     <androidx.recyclerview.widget.RecyclerView android:id="@+id/pager" android:layout_width="match_parent" android:layout_height="match_parent"/>
     <View android:id="@+id/scrimTopView" android:layout_width="match_parent" android:layout_height="120dp" android:layout_gravity="top" android:background="@drawable/scrim_top"/>
     <LinearLayout android:id="@+id/header" android:orientation="horizontal" android:gravity="center_vertical" android:layout_width="match_parent" android:layout_height="72dp" android:paddingStart="8dp" android:paddingEnd="16dp" android:paddingBottom="16dp">
-        <ImageButton android:id="@+id/btnBack" android:layout_width="48dp" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless" android:padding="12dp" android:src="@drawable/ic_menu" android:contentDescription="Back"/>
-        <TextView android:text="Doomscroll" android:textColor="#FFFFFF" android:textSize="20sp" android:textStyle="bold" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+        <ImageButton android:id="@+id/btnBack" android:layout_width="48dp" android:layout_height="48dp" android:layout_margin="4dp" android:background="@drawable/circle_btn" android:padding="12dp" android:src="@drawable/ic_menu" android:contentDescription="Back"/>
+        <TextView android:text="Doomscroll" android:textColor="#FFFFFF" android:textSize="20sp" android:textStyle="bold" android:gravity="center_vertical" android:background="@drawable/title_pill" android:paddingStart="16dp" android:paddingEnd="16dp" android:layout_margin="4dp" android:layout_width="wrap_content" android:layout_height="48dp"/>
     </LinearLayout>
     <LinearLayout android:orientation="vertical" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|end" android:layout_marginEnd="12dp" android:layout_marginBottom="120dp">
         <ImageButton android:id="@+id/btnPlayPause" android:layout_width="46dp" android:layout_height="46dp" android:background="@drawable/circle_dark" android:padding="11dp" android:src="@drawable/ic_pause" android:contentDescription="Play or pause"/>
