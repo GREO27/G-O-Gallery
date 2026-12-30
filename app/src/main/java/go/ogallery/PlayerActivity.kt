@@ -19,6 +19,7 @@ import java.io.File
 class PlayerActivity : AppCompatActivity() {
     private lateinit var b: ActivityPlayerBinding
     private lateinit var prefs: Prefs
+    private var subOn = true
     private var manualSub: String? = null
     private var player: ExoPlayer? = null
     private var paths: List<String> = emptyList()
@@ -78,9 +79,29 @@ class PlayerActivity : AppCompatActivity() {
                 else -> { player?.shuffleModeEnabled = true; b.btnInfo.setImageResource(R.drawable.ic_shuffle); b.btnInfo.alpha = 1f; toast("Shuffle") }
             }
             if (repeatMode < 0) repeatMode = prefs.repeatDefault
+        exo.addListener(object : Player.Listener {
+            override fun onCues(cueGroup: CueGroup) {
+                val sv = b.playerView.subtitleView ?: return
+                if (!subOn) { sv.setCues(emptyList()); return }
+                sv.setCues(cueGroup.cues.map { cue ->
+                    cue.buildUpon()
+                        .setTextAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+                        .setPosition(0.5f)
+                        .setPositionAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_MIDDLE)
+                        .setSize((0.5f + prefs.subBgSize / 80f).coerceAtMost(1f))
+                        .build()
+                })
+                applySubStyle()
+            }
+        })
         applyRepeat()
         }
-        b.btnHide.setOnClickListener { pickSubtitle() }
+        b.btnHide.setOnClickListener {
+            subOn = !subOn
+            b.playerView.subtitleView?.visibility = if (subOn) View.VISIBLE else View.GONE
+            toast(if (subOn) "Subtitle on" else "Subtitle off")
+        }
+        b.btnHide.setOnLongClickListener { showSubCustomize(); true }
         b.playerView.setOnClickListener { toggleBars() }
         b.seek.setLabelFormatter { value -> fmt(value.toLong()) }
         b.seek.addOnChangeListener { _, value, fromUser ->
@@ -142,9 +163,10 @@ class PlayerActivity : AppCompatActivity() {
         b.playerView.subtitleView?.visibility = View.VISIBLE
         val builder = MediaItem.Builder().setUri(Uri.fromFile(File(path)))
         val subFile = manualSub?.let { File(it) }?.takeIf { it.exists() }
-            ?: listOf("vtt","srt","ass","ssa","ttml").map { ext ->
-                File(File(path).parentFile, File(path).nameWithoutExtension + "." + ext)
-            }.firstOrNull { it.exists() }
+            ?: File(path).parentFile?.listFiles()?.firstOrNull { f ->
+                f.extension.lowercase() in listOf("vtt","srt","ass","ssa","ttml") &&
+                f.nameWithoutExtension.startsWith(File(path).nameWithoutExtension)
+            }
         subFile?.let { sub ->
             val mime = when (sub.extension.lowercase()) {
                 "vtt" -> MimeTypes.TEXT_VTT
@@ -168,6 +190,21 @@ class PlayerActivity : AppCompatActivity() {
                     exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
                         .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
                 }
+            }
+        })
+        exo.addListener(object : Player.Listener {
+            override fun onCues(cueGroup: CueGroup) {
+                val sv = b.playerView.subtitleView ?: return
+                if (!subOn) { sv.setCues(emptyList()); return }
+                sv.setCues(cueGroup.cues.map { cue ->
+                    cue.buildUpon()
+                        .setTextAlignment(android.text.Layout.Alignment.ALIGN_CENTER)
+                        .setPosition(0.5f)
+                        .setPositionAnchor(androidx.media3.common.text.Cue.ANCHOR_TYPE_MIDDLE)
+                        .setSize((0.5f + prefs.subBgSize / 80f).coerceAtMost(1f))
+                        .build()
+                })
+                applySubStyle()
             }
         })
         applyRepeat()
@@ -258,5 +295,51 @@ class PlayerActivity : AppCompatActivity() {
         manualSub = out.absolutePath
         toast("Subtitle: $name")
         start()
+    }
+
+    private fun showSubCustomize() {
+        val layout = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL; setPadding(48, 24, 48, 24)
+        }
+        fun slider(label: String, min: Int, max: Int, value: Int, onChange: (Int) -> Unit) {
+            val tv = android.widget.TextView(this).apply { text = "$label: $value" }
+            val sb = android.widget.SeekBar(this).apply {
+                this.max = max - min; progress = value - min
+                setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(s: android.widget.SeekBar?, p: Int, fromUser: Boolean) {
+                        val v = p + min; tv.text = "$label: $v"; onChange(v); applySubStyle()
+                    }
+                    override fun onStartTrackingTouch(s: android.widget.SeekBar?) {}
+                    override fun onStopTrackingTouch(s: android.widget.SeekBar?) {}
+                })
+            }
+            layout.addView(tv); layout.addView(sb)
+        }
+        slider("Font size", 10, 32, prefs.subSize) { prefs.subSize = it }
+        slider("Bold size", 0, 3, prefs.subBoldSize) { prefs.subBoldSize = it }
+        slider("Height", 0, 40, prefs.subBottom) { prefs.subBottom = it }
+        slider("Background size", 0, 40, prefs.subBgSize) { prefs.subBgSize = it }
+        slider("Background opacity", 0, 100, prefs.subBgOpacity) { prefs.subBgOpacity = it }
+        val pick = android.widget.Button(this).apply {
+            text = "Choose external subtitle"; setOnClickListener { pickSubtitle() }
+        }
+        layout.addView(pick)
+        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Subtitle")
+            .setView(android.widget.ScrollView(this).apply { addView(layout) })
+            .setPositiveButton("OK", null).show()
+    }
+
+    private fun applySubStyle() {
+        val sv = b.playerView.subtitleView ?: return
+        sv.setApplyEmbeddedStyles(false)
+        sv.setApplyEmbeddedFontSizes(false)
+        sv.setFractionalTextSize(prefs.subSize / 300f)
+        sv.setBottomPaddingFraction(prefs.subBottom / 100f)
+        val alpha = prefs.subBgOpacity * 255 / 100
+        sv.setStyle(androidx.media3.ui.CaptionStyleCompat(
+            Color.WHITE, Color.argb(alpha, 0, 0, 0), Color.TRANSPARENT,
+            androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_NONE, Color.BLACK,
+            if (android.os.Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.DEFAULT, 400 + prefs.subBoldSize * 100, false) else Typeface.DEFAULT_BOLD
+        ))
     }
 }
