@@ -8,5 +8,7 @@
         <activity android:name=".PlayerActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
             <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="video/*"/></intent-filter>
         </activity>
+        <activity android:name=".DoomscrollFolderActivity" android:exported="false"/>
+        <activity android:name=".DoomscrollActivity" android:exported="false" android:configChanges="keyboardHidden|orientation|screenSize"/>
     </application>
 </manifest>

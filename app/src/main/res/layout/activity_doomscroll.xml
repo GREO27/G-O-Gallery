@@ -1,0 +1,20 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent" android:background="#000000">
+    <androidx.recyclerview.widget.RecyclerView android:id="@+id/pager" android:layout_width="match_parent" android:layout_height="match_parent"/>
+    <LinearLayout android:id="@+id/header" android:orientation="horizontal" android:gravity="center_vertical" android:layout_width="match_parent" android:layout_height="56dp" android:paddingStart="8dp" android:paddingEnd="16dp">
+        <ImageButton android:id="@+id/btnBack" android:layout_width="48dp" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless" android:padding="12dp" android:src="@drawable/ic_menu" android:contentDescription="Back"/>
+        <TextView android:text="Doomscroll" android:textColor="#FFFFFF" android:textSize="20sp" android:textStyle="bold" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp"/>
+    </LinearLayout>
+    <LinearLayout android:orientation="vertical" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="bottom|end" android:layout_marginEnd="8dp" android:layout_marginBottom="120dp">
+        <ImageButton android:id="@+id/btnPlayPause" android:layout_width="56dp" android:layout_height="56dp" android:background="?attr/selectableItemBackgroundBorderless" android:padding="14dp" android:src="@drawable/ic_pause" android:contentDescription="Play or pause"/>
+        <ImageButton android:id="@+id/btnPrevVideo" android:layout_width="56dp" android:layout_height="56dp" android:background="?attr/selectableItemBackgroundBorderless" android:padding="14dp" android:src="@drawable/ic_prev" android:contentDescription="Previous video"/>
+        <ImageButton android:id="@+id/btnNextVideo" android:layout_width="56dp" android:layout_height="56dp" android:background="?attr/selectableItemBackgroundBorderless" android:padding="14dp" android:src="@drawable/ic_next" android:contentDescription="Next video"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/bottomBar" android:orientation="vertical" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingTop="24dp" android:paddingBottom="12dp" android:background="@drawable/doomscroll_gradient">
+        <TextView android:id="@+id/title" android:textColor="#FFFFFF" android:textSize="14sp" android:maxLines="2" android:ellipsize="end" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginEnd="72dp"/>
+        <LinearLayout android:orientation="horizontal" android:gravity="center_vertical" android:layout_width="match_parent" android:layout_height="wrap_content">
+            <TextView android:id="@+id/time" android:text="00:00 / 00:00" android:textColor="#FFFFFF" android:textSize="12sp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
+            <SeekBar android:id="@+id/seek" android:max="1000" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_marginEnd="8dp"/>
+            <ImageButton android:id="@+id/btnMute" android:layout_width="48dp" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless" android:padding="12dp" android:src="@drawable/ic_volume" android:contentDescription="Mute"/>
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

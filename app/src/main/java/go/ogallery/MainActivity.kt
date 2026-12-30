@@ -76,6 +76,7 @@ class MainActivity : AppCompatActivity() {
             }
             override fun onSwiped(vh: RecyclerView.ViewHolder, dir: Int) {}
         }).attachToRecyclerView(b.grid)
+        b.btnShorts.setOnClickListener { startActivity(Intent(this, DoomscrollFolderActivity::class.java)) }
         b.btnMenu.setOnClickListener { showMenu(it) }
         b.btnAll.setOnClickListener {
             if (allMode) {

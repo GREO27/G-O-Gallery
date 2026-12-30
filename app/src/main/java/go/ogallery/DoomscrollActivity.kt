@@ -1,0 +1,164 @@
+package go.ogallery
+
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.ViewGroup
+import android.widget.SeekBar
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.PagerSnapHelper
+import androidx.recyclerview.widget.RecyclerView
+import go.ogallery.databinding.ActivityDoomscrollBinding
+import go.ogallery.databinding.ItemDoomscrollVideoBinding
+import java.io.File
+
+class DoomscrollActivity : AppCompatActivity() {
+    private lateinit var b: ActivityDoomscrollBinding
+    private var paths: List<String> = emptyList()
+    private var player: ExoPlayer? = null
+    private var currentPos = 0
+    private var attachedView: PlayerView? = null
+    private val handler = Handler(Looper.getMainLooper())
+
+    private val progressRunnable = object : Runnable {
+        override fun run() {
+            val p = player
+            if (p != null && p.duration > 0) {
+                if (!b.seek.isPressed) {
+                    b.seek.progress = (p.currentPosition * 1000 / p.duration).toInt().coerceIn(0, 1000)
+                }
+                b.time.text = fmt(p.currentPosition) + " / " + fmt(p.duration)
+            }
+            handler.postDelayed(this, 500)
+        }
+    }
+
+    override fun onCreate(s: Bundle?) {
+        super.onCreate(s)
+        b = ActivityDoomscrollBinding.inflate(layoutInflater)
+        setContentView(b.root)
+        ViewCompat.setOnApplyWindowInsetsListener(b.root) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
+        paths = intent.getStringArrayListExtra("paths") ?: emptyList()
+        val layoutManager = LinearLayoutManager(this, LinearLayoutManager.VERTICAL, false)
+        b.pager.layoutManager = layoutManager
+        b.pager.adapter = VideoAdapter()
+        PagerSnapHelper().attachToRecyclerView(b.pager)
+        b.pager.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                    val pos = layoutManager.findFirstVisibleItemPosition()
+                    if (pos >= 0 && pos != currentPos) playAt(pos)
+                }
+            }
+        })
+        b.btnBack.setOnClickListener { finish() }
+        b.btnPlayPause.setOnClickListener {
+            val p = player ?: return@setOnClickListener
+            if (p.isPlaying) p.pause() else p.play()
+            b.btnPlayPause.setImageResource(if (p.isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
+        }
+        b.btnPrevVideo.setOnClickListener {
+            if (currentPos > 0) b.pager.smoothScrollToPosition(currentPos - 1)
+        }
+        b.btnNextVideo.setOnClickListener {
+            if (currentPos < paths.size - 1) b.pager.smoothScrollToPosition(currentPos + 1)
+        }
+        b.btnMute.setOnClickListener {
+            val p = player ?: return@setOnClickListener
+            p.volume = if (p.volume > 0f) 0f else 1f
+            b.btnMute.setImageResource(if (p.volume > 0f) R.drawable.ic_volume else R.drawable.ic_volume_off)
+        }
+        b.seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                val p = player ?: return
+                if (fromUser && p.duration > 0) p.seekTo(p.duration * progress / 1000)
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+        createPlayer()
+        if (paths.isNotEmpty()) b.pager.post { playAt(0) }
+        handler.post(progressRunnable)
+    }
+
+    private fun createPlayer() {
+        val dataSources = androidx.media3.datasource.DefaultDataSource.Factory(this)
+        val sources = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
+            this, io.github.anilbeesetti.nextlib.media3ext.ffdecoder.FfmpegSubtitleExtractorsFactory()
+        ).setDataSourceFactory(dataSources)
+        player = ExoPlayer.Builder(this)
+            .setRenderersFactory(SubtitleSupport.renderersFactory(this, "hw+") { 0 })
+            .setMediaSourceFactory(sources)
+            .build()
+        player?.repeatMode = Player.REPEAT_MODE_ONE
+    }
+
+    private fun playAt(pos: Int) {
+        if (pos !in paths.indices) return
+        currentPos = pos
+        val holder = b.pager.findViewHolderForAdapterPosition(pos) as? VideoAdapter.H ?: return
+        attachedView?.player = null
+        attachedView = holder.bind.playerView
+        holder.bind.playerView.player = player
+        b.title.text = File(paths[pos]).name
+        b.seek.progress = 0
+        b.time.text = "00:00 / 00:00"
+        player?.setMediaItem(MediaItem.fromUri(Uri.fromFile(File(paths[pos]))))
+        player?.repeatMode = Player.REPEAT_MODE_ONE
+        player?.prepare()
+        player?.play()
+        b.btnPlayPause.setImageResource(R.drawable.ic_pause)
+    }
+
+    private fun fmt(ms: Long): String {
+        val sec = ms / 1000
+        return if (sec >= 3600) "%d:%02d:%02d".format(sec / 3600, sec % 3600 / 60, sec % 60)
+        else "%02d:%02d".format(sec / 60, sec % 60)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        player?.pause()
+        b.btnPlayPause.setImageResource(R.drawable.ic_play)
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        attachedView?.player = null
+        player?.release()
+        player = null
+        super.onDestroy()
+    }
+
+    inner class VideoAdapter : RecyclerView.Adapter<VideoAdapter.H>() {
+        inner class H(val bind: ItemDoomscrollVideoBinding) : RecyclerView.ViewHolder(bind.root)
+        override fun onCreateViewHolder(p: ViewGroup, t: Int): H =
+            H(ItemDoomscrollVideoBinding.inflate(layoutInflater, p, false))
+        override fun getItemCount() = paths.size
+        override fun onBindViewHolder(h: H, i: Int) {
+            if (i != currentPos && h.bind.playerView == attachedView) {
+                h.bind.playerView.player = null
+                attachedView = null
+            }
+        }
+        override fun onViewRecycled(h: H) {
+            if (h.bind.playerView == attachedView) {
+                h.bind.playerView.player = null
+                attachedView = null
+            }
+            super.onViewRecycled(h)
+        }
+    }
+}
