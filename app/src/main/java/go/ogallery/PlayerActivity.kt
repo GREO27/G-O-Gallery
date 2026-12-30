@@ -42,7 +42,7 @@ class PlayerActivity : AppCompatActivity() {
         applyImmersive()
         setContentView(b.root)
 applyBars(resources.configuration)
-        if (prefs.hideFade) { b.topBar.background = null; b.bottomBar.background = null }
+        if (prefs.hideFade) { b.scrimTopView.visibility = View.GONE; b.bottomBar.background = null }
         paths = intent.getStringArrayListExtra("paths") ?: intent.data?.let { listOf(it.toString()) } ?: emptyList()
         index = intent.getIntExtra("index", 0)
         b.btnBack.setOnClickListener { finish() }
@@ -149,7 +149,7 @@ applyBars(resources.configuration)
 
     private fun toggleBars() {
         val v = if (b.topBar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        b.topBar.visibility = v; b.bottomBar.visibility = v; b.scrimTopView.visibility = v
+        b.topBar.visibility = v; b.bottomBar.visibility = v; b.scrimTopView.visibility = if (prefs.hideFade) View.GONE else v
     }
 
     private fun toggle() {
@@ -266,8 +266,9 @@ applyBars(resources.configuration)
 
     private fun speedPicker() {
         val speeds = floatArrayOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f)
+        val currentSpeed = player?.playbackParameters?.speed ?: 1f
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Speed")
-            .setItems(speeds.map { "${it}x" }.toTypedArray()) { _, i ->
+            .setSingleChoiceItems(speeds.map { "${it}x" }.toTypedArray(), speeds.indexOfFirst { it == currentSpeed }) { d, i -> d.dismiss()
                 player?.setPlaybackSpeed(speeds[i])
                 toast("${speeds[i]}x")
             }.show()
@@ -276,12 +277,23 @@ applyBars(resources.configuration)
     private fun showMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
         listOf("Rename", "Speed", "Aspect ratio",
-            "Change orientation", "Slideshow", "Settings").forEach { menu.menu.add(it) }
+            "Change orientation", "Slideshow").forEach { menu.menu.add(it) }
         menu.setOnMenuItemClickListener {
             when (it.title) {
                 "Rename" -> {
-                    val input = android.widget.EditText(this).apply { setText(File(currentPath()).nameWithoutExtension) }
-                    com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Rename").setView(input)
+                    val input = com.google.android.material.textfield.TextInputEditText(this).apply { setText(File(currentPath()).nameWithoutExtension) }
+                    val inputLayout = com.google.android.material.textfield.TextInputLayout(this, null, com.google.android.material.R.attr.textInputStyle).apply {
+                        boxBackgroundMode = com.google.android.material.textfield.TextInputLayout.BOX_BACKGROUND_OUTLINE
+                        setBoxCornerRadii(36f, 36f, 36f, 36f)
+                        hint = "Name"
+                        addView(input)
+                    }
+                    val renameContainer = android.widget.FrameLayout(this).apply {
+                        val pad = (20 * resources.displayMetrics.density).toInt()
+                        setPadding(pad, pad / 2, pad, 0)
+                        addView(inputLayout)
+                    }
+                    com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Rename").setView(renameContainer)
                         .setPositiveButton("OK") { _, _ ->
                             val f = File(currentPath()); val dest = File(f.parent, input.text.toString() + "." + f.extension)
                             if (f.renameTo(dest)) { paths = paths.toMutableList().also { it[index] = dest.absolutePath }; b.title.text = dest.name; toast("Renamed") } else toast("Rename failed")
@@ -303,8 +315,13 @@ applyBars(resources.configuration)
                 }
                 "Aspect ratio" -> {
                     val modes = arrayOf("Fit", "Fill", "Zoom")
+                    val checkedAspect = when (b.playerView.resizeMode) {
+                        androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL -> 1
+                        androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM -> 2
+                        else -> 0
+                    }
                     com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Aspect ratio")
-                        .setItems(modes) { _, i ->
+                        .setSingleChoiceItems(modes, checkedAspect) { d, i -> d.dismiss()
                             b.playerView.resizeMode = when (i) {
                                 1 -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL
                                 2 -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
@@ -313,7 +330,7 @@ applyBars(resources.configuration)
                             toast(modes[i])
                         }.show()
                 }
-                "Slideshow" -> toast("Slideshow: fade before video ends")
+                "Slideshow" -> showSlideshowSettings()
                 else -> toast(it.title.toString())
             }
             true
@@ -323,21 +340,97 @@ applyBars(resources.configuration)
 
     private fun showSubtitleMenu() {
         val items = arrayOf("Pilih trek subtitle", "File subtitle", "Atur subtitle")
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-            .setTitle("Subtitle")
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> showTrackPicker()
-                    1 -> pickFile(4101)
-                    else -> showSubtitleCustomize()
+        val layout = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(48, 16, 48, 16)
+        }
+        lateinit var dialog: androidx.appcompat.app.AlertDialog
+        items.forEachIndexed { which, label ->
+            if (which > 0) layout.addView(android.view.View(this).apply {
+                layoutParams = android.widget.LinearLayout.LayoutParams(-1, 1)
+                setBackgroundColor(android.graphics.Color.argb(40, 128, 128, 128))
+            })
+            layout.addView(android.widget.TextView(this).apply {
+                text = label; textSize = 16f
+                minimumHeight = (52 * resources.displayMetrics.density).toInt()
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setOnClickListener {
+                    dialog.dismiss()
+                    when (which) {
+                        0 -> showTrackPicker()
+                        1 -> pickFile(4101)
+                        else -> showSubtitleCustomize()
+                    }
                 }
-            }.show()
+            })
+        }
+        dialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("Subtitle").setView(layout).show()
+    }
+
+    private var slideshowRunnable: Runnable? = null
+    private fun showSlideshowSettings() {
+        val anims = arrayOf("Fade", "Slide", "None")
+        val intervals = arrayOf("Video length", "5 seconds", "10 seconds", "30 seconds", "60 seconds")
+        val layout = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 16)
+        }
+        fun row(label: String, value: () -> String, click: (android.widget.TextView) -> Unit) {
+            val tv = android.widget.TextView(this).apply {
+                text = label + "\n" + value(); textSize = 16f
+                minimumHeight = (56 * resources.displayMetrics.density).toInt()
+                gravity = android.view.Gravity.CENTER_VERTICAL
+            }
+            tv.setOnClickListener { click(tv) }
+            layout.addView(tv)
+        }
+        row("Animation", { anims[prefs.slideshowAnim] }) { tv ->
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Animation")
+                .setSingleChoiceItems(anims, prefs.slideshowAnim) { d, i ->
+                    prefs.slideshowAnim = i; tv.text = "Animation\n" + anims[i]; d.dismiss()
+                }.show()
+        }
+        row("Interval", { intervals[prefs.slideshowInterval] }) { tv ->
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Interval")
+                .setSingleChoiceItems(intervals, prefs.slideshowInterval) { d, i ->
+                    prefs.slideshowInterval = i; tv.text = "Interval\n" + intervals[i]; d.dismiss()
+                }.show()
+        }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Slideshow")
+            .setView(layout)
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Mulai") { _, _ -> startSlideshow() }
+            .show()
+    }
+
+    private fun startSlideshow() {
+        slideshowRunnable?.let { handler.removeCallbacks(it) }
+        val seconds = listOf(0, 5, 10, 30, 60)[prefs.slideshowInterval]
+        val delay = if (seconds > 0) seconds * 1000L
+            else ((player?.duration ?: 0) - (player?.currentPosition ?: 0)).coerceAtLeast(1000L)
+        val runnable = Runnable {
+            when (prefs.slideshowAnim) {
+                0 -> b.playerView.animate().alpha(0f).setDuration(300).withEndAction {
+                    move(1); b.playerView.animate().alpha(1f).setDuration(300).start(); startSlideshow()
+                }.start()
+                1 -> b.playerView.animate().translationX(-b.playerView.width.toFloat()).setDuration(300).withEndAction {
+                    move(1); b.playerView.translationX = b.playerView.width.toFloat()
+                    b.playerView.animate().translationX(0f).setDuration(300).start(); startSlideshow()
+                }.start()
+                else -> { move(1); startSlideshow() }
+            }
+        }
+        slideshowRunnable = runnable
+        handler.postDelayed(runnable, delay)
+        toast("Slideshow")
     }
 
     private fun showTrackPicker() {
         val exo = player ?: return
         val groups = exo.currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
         val labels = mutableListOf("Mati")
+        var checkedTrack = if (subEnabled) -1 else 0
         val actions = mutableListOf<() -> Unit>({
             subEnabled = false
             exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
@@ -346,7 +439,8 @@ applyBars(resources.configuration)
         groups.forEach { group ->
             for (i in 0 until group.length) {
                 val format = group.getTrackFormat(i)
-                labels.add((format.label ?: format.language ?: "Trek") + if (group.isTrackSelected(i)) "  (aktif)" else "")
+                if (group.isTrackSelected(i) && subEnabled) checkedTrack = labels.size
+                labels.add(format.label ?: format.language ?: "Trek")
                 actions.add {
                     subEnabled = true
                     exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
@@ -357,8 +451,8 @@ applyBars(resources.configuration)
             }
         }
         externalSub?.let { labels.add(java.io.File(it).name); actions.add { subEnabled = true; start() } }
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Subtitle")
-            .setItems(labels.toTypedArray()) { _, i -> actions[i]() }.show()
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Pilih trek subtitle")
+            .setSingleChoiceItems(labels.toTypedArray(), checkedTrack) { d, i -> actions[i](); d.dismiss() }.show()
     }
 
     private fun showSubtitleCustomize() {
@@ -367,21 +461,30 @@ applyBars(resources.configuration)
             setPadding(48, 24, 48, 24)
         }
         fun slider(label: String, min: Int, max: Int, value: Int, onChange: (Int) -> Unit) {
-            val tv = android.widget.TextView(this).apply { text = "$label: $value" }
+            val header = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.HORIZONTAL }
+            val tv = android.widget.TextView(this).apply { text = value.toString(); gravity = android.view.Gravity.END }
+            header.addView(android.widget.TextView(this).apply {
+                text = label
+                layoutParams = android.widget.LinearLayout.LayoutParams(0, -2, 1f)
+            })
+            header.addView(tv)
+            header.setPadding(0, (12 * resources.displayMetrics.density).toInt(), 0, 0)
             val sb = android.widget.SeekBar(this).apply {
                 this.max = max - min; progress = value - min
                 setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(s: android.widget.SeekBar?, p: Int, f: Boolean) {
-                        val v = p + min; tv.text = "$label: $v"; onChange(v); applySubStyle()
+                        val v = p + min; tv.text = v.toString(); onChange(v); applySubStyle()
                     }
                     override fun onStartTrackingTouch(s: android.widget.SeekBar?) {}
                     override fun onStopTrackingTouch(s: android.widget.SeekBar?) {}
                 })
             }
-            layout.addView(tv); layout.addView(sb)
+            layout.addView(header); layout.addView(sb)
         }
-        layout.addView(android.widget.Button(this).apply {
-            text = "Custom font"; setOnClickListener { pickFile(4102) }
+        layout.addView(com.google.android.material.button.MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = "Custom font"; isAllCaps = false
+            cornerRadius = (24 * resources.displayMetrics.density).toInt()
+            setOnClickListener { pickFile(4102) }
         })
         slider("Size", 10, 40, prefs.subSize) { prefs.subSize = it }
         slider("Bottom distance (%)", 0, 40, prefs.subBottom) { prefs.subBottom = it }
@@ -389,23 +492,33 @@ applyBars(resources.configuration)
         slider("Outline size", 0, 10, prefs.subOutlineSize) { prefs.subOutlineSize = it }
         slider("Background size", 0, 30, prefs.subBgSize) { prefs.subBgSize = it }
         slider("Background opacity (%)", 0, 100, prefs.subBgOpacity) { prefs.subBgOpacity = it }
-        layout.addView(android.widget.CheckBox(this).apply {
-            text = "Bold"; isChecked = prefs.subBold
-            setOnCheckedChangeListener { _, c -> prefs.subBold = c; applySubStyle() }
-        })
-        layout.addView(android.widget.CheckBox(this).apply {
-            text = "Outline"; isChecked = prefs.subOutline
-            setOnCheckedChangeListener { _, c -> prefs.subOutline = c; applySubStyle() }
+        layout.addView(android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            addView(android.widget.CheckBox(this@PlayerActivity).apply {
+                text = "Bold"; isChecked = prefs.subBold
+                layoutParams = android.widget.LinearLayout.LayoutParams(0, -2, 1f)
+                setOnCheckedChangeListener { _, c -> prefs.subBold = c; applySubStyle() }
+            })
+            addView(android.widget.CheckBox(this@PlayerActivity).apply {
+                text = "Outline"; isChecked = prefs.subOutline
+                layoutParams = android.widget.LinearLayout.LayoutParams(0, -2, 1f)
+                setOnCheckedChangeListener { _, c -> prefs.subOutline = c; applySubStyle() }
+            })
         })
         val colors = arrayOf("White", "Yellow", "Cyan", "Green")
-        layout.addView(android.widget.Spinner(this).apply {
-            adapter = android.widget.ArrayAdapter(this@PlayerActivity, android.R.layout.simple_spinner_dropdown_item, colors)
-            setSelection(prefs.subColor)
-            onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(a: android.widget.AdapterView<*>?, v: android.view.View?, pos: Int, id: Long) {
-                    prefs.subColor = pos; applySubStyle()
-                }
-                override fun onNothingSelected(a: android.widget.AdapterView<*>?) {}
+        layout.addView(android.widget.TextView(this).apply { text = "Color" })
+        layout.addView(android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            colors.forEachIndexed { pos, name ->
+                addView(com.google.android.material.chip.Chip(this@PlayerActivity).apply {
+                    text = name; isCheckable = true; isChecked = prefs.subColor == pos
+                    setOnClickListener {
+                        prefs.subColor = pos; applySubStyle()
+                        for (j in 0 until (parent as android.widget.LinearLayout).childCount) {
+                            ((parent as android.widget.LinearLayout).getChildAt(j) as com.google.android.material.chip.Chip).isChecked = j == pos
+                        }
+                    }
+                })
             }
         })
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Atur subtitle")
@@ -439,6 +552,7 @@ applyBars(resources.configuration)
     }
 
     override fun onDestroy() {
+        slideshowRunnable?.let { handler.removeCallbacks(it) }
         handler.removeCallbacks(progressRunnable)
         player?.release()
         super.onDestroy()

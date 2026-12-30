@@ -246,7 +246,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 "Change view type" -> {
                 val opts = arrayOf("List", "Columns")
-                com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Change view type").setItems(opts) { _, which ->
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Change view type").setSingleChoiceItems(opts, if (prefs.viewList) 0 else 1) { d, which -> d.dismiss()
                     when (which) {
                         0 -> { prefs.viewList = true; showFolders() }
                         else -> { val items = arrayOf("2 columns","3 columns","4 columns","5 columns","6 columns","7 columns","8 columns"); com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Columns").setSingleChoiceItems(items, prefs.columns - 2) { d, i -> prefs.columns = i + 2; prefs.viewList = false; showFolders(); d.dismiss() }.show() }
@@ -279,18 +279,34 @@ class MainActivity : AppCompatActivity() {
     private fun showSettings() {
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 32, 48, 16) }
         val pad = (10 * resources.displayMetrics.density).toInt()
-        fun row(label: String, click: () -> Unit) { layout.addView(TextView(this).apply { text = label; textSize = 16f; setPadding(0, pad, 0, pad); gravity = Gravity.CENTER_VERTICAL; setOnClickListener { click() } }) }
-        fun sw(label: String, checked: Boolean, change: (Boolean) -> Unit) { layout.addView(Switch(this).apply { text = label; textSize = 16f; isChecked = checked; setPadding(0, pad, 0, pad); gravity = Gravity.CENTER_VERTICAL; setOnCheckedChangeListener { _, c -> change(c) } }) }
-        row("Theme") { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Theme").setSingleChoiceItems(arrayOf("System","Light","Dark"), prefs.theme) { d, j -> prefs.theme = j; androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(when(j){1->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO;2->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES;else->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM}); d.dismiss() }.show() }
-        row("Home screen") { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Home screen").setSingleChoiceItems(arrayOf("Folders","All media"), if (prefs.homeAll) 1 else 0) { d, j -> prefs.homeAll = j == 1; d.dismiss(); load() }.show() }
-        row("Double tap seek") { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Double tap seek").setSingleChoiceItems(arrayOf("5","10","15","30","60"), 0) { d, j -> prefs.tapSeconds = listOf(5,10,15,30,60)[j]; d.dismiss() }.show() }
+        fun divider() { layout.addView(android.view.View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, 1)
+            setBackgroundColor(android.graphics.Color.argb(40, 128, 128, 128))
+        }) }
+        fun row(label: String, value: String = "", click: () -> Unit) { layout.addView(TextView(this).apply {
+            text = if (value.isEmpty()) label else label + "\n" + value
+            textSize = 16f; setPadding(0, pad, 0, pad); gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = (52 * resources.displayMetrics.density).toInt()
+            setOnClickListener { click() }
+        }) }
+        fun sw(label: String, checked: Boolean, change: (Boolean) -> Unit) { layout.addView(Switch(this).apply {
+            text = label; textSize = 16f; isChecked = checked; setPadding(0, pad, 0, pad); gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = (52 * resources.displayMetrics.density).toInt()
+            setOnCheckedChangeListener { _, c -> change(c) }
+        }) }
+        row("Theme", arrayOf("System", "Light", "Dark")[prefs.theme]) { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Theme").setSingleChoiceItems(arrayOf("System","Light","Dark"), prefs.theme) { d, j -> prefs.theme = j; androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(when(j){1->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO;2->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES;else->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM}); d.dismiss() }.show() }
+        row("Home screen", if (prefs.homeAll) "All media" else "Folders") { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Home screen").setSingleChoiceItems(arrayOf("Folders","All media"), if (prefs.homeAll) 1 else 0) { d, j -> prefs.homeAll = j == 1; d.dismiss(); load() }.show() }
+        divider()
+        row("Double tap seek", prefs.tapSeconds.toString() + " seconds") { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Double tap seek").setSingleChoiceItems(arrayOf("5","10","15","30","60"), 0) { d, j -> prefs.tapSeconds = listOf(5,10,15,30,60)[j]; d.dismiss() }.show() }
+        divider()
         sw("Immersive view", prefs.immersive) { prefs.immersive = it }
         sw("Background play", prefs.backgroundPlay) { prefs.backgroundPlay = it }
         sw("Hide fade effect", prefs.hideFade) { prefs.hideFade = it }
         sw("Hold sides for 2x", prefs.holdSpeed) { prefs.holdSpeed = it }
         sw("Tap sides for next/prev", prefs.tapSide) { prefs.tapSide = it }
         sw("Swipe down to refresh", prefs.swipeRefresh) { prefs.swipeRefresh = it }
-        row("Default sort") { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Default sort").setSingleChoiceItems(arrayOf("Date","Name","Size","Duration"), prefs.sort) { d, i -> prefs.sort = i; prefs.folderSorts = ""; prefs.folderOrder = ""; d.dismiss(); load() }.show() }
+        divider()
+        row("Default sort", arrayOf("Date", "Name", "Size", "Duration")[prefs.sort]) { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Default sort").setSingleChoiceItems(arrayOf("Date","Name","Size","Duration"), prefs.sort) { d, i -> prefs.sort = i; prefs.folderSorts = ""; prefs.folderOrder = ""; d.dismiss(); load() }.show() }
         row("Refresh files") { load() }
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Settings").setView(ScrollView(this).apply { addView(layout) }).setPositiveButton("Oke", null).show()
     }
@@ -299,14 +315,16 @@ class MainActivity : AppCompatActivity() {
         layout.addView(TextView(this).apply { text = "Version " + (try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "" }); textSize = 16f })
         layout.addView(Switch(this).apply {
             text = "Crash log"; isChecked = prefs.crashLog
+            minimumHeight = (52 * resources.displayMetrics.density).toInt()
             setOnCheckedChangeListener { _, c -> prefs.crashLog = c }
         })
         val f = File(getExternalFilesDir(null), "crash/crash.txt")
         layout.addView(TextView(this).apply {
             text = if (f.exists()) f.readText().takeLast(4000) else "No crash recorded."; textSize = 12f
         })
-        layout.addView(android.widget.Button(this).apply {
+        layout.addView(com.google.android.material.button.MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             text = "Export log"; isAllCaps = false
+            cornerRadius = (24 * resources.displayMetrics.density).toInt()
             setOnClickListener {
                 val text = if (f.exists()) f.readText() else "No crash recorded."
                 val send = Intent(Intent.ACTION_SEND).apply {
