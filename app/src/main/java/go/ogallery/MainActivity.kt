@@ -152,7 +152,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
-        menu.menu.add("Sort by"); menu.menu.add("Change view type"); menu.menu.add("Settings"); menu.menu.add("About")
+        menu.menu.add("Sort by"); menu.menu.add("Change view type"); menu.menu.add("About")
         menu.setOnMenuItemClickListener {
             when (it.title) {
                 "Sort by" -> {
@@ -178,7 +178,6 @@ class MainActivity : AppCompatActivity() {
                             d.dismiss()
                         }.show()
                 }
-                "Settings" -> startActivity(Intent(this, SettingsActivity::class.java))
                 "About" -> showAbout()
             }
             true
