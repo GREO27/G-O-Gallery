@@ -3,8 +3,6 @@
     <LinearLayout android:id="@+id/topBar" android:orientation="horizontal" android:gravity="center_vertical" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="50dp" android:background="@drawable/scrim_top">
         <ImageButton android:id="@+id/btnBack" android:layout_width="48dp" android:layout_height="48dp" android:layout_margin="4dp" android:background="@drawable/circle_btn" android:padding="12dp" android:src="@drawable/ic_back" android:contentDescription="btnBack"/>
         <TextView android:id="@+id/title" android:textColor="#FFFFFF" android:textSize="17sp" android:maxLines="1" android:ellipsize="end" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"/>
-        <ImageButton android:id="@+id/btnInfo" android:layout_width="48dp" android:layout_height="48dp" android:layout_margin="4dp" android:background="@drawable/circle_btn" android:padding="12dp" android:src="@drawable/ic_repeat" android:contentDescription="btnInfo"/>
-        <ImageButton android:id="@+id/btnAspect" android:layout_width="48dp" android:layout_height="48dp" android:layout_margin="4dp" android:background="@drawable/circle_btn" android:padding="12dp" android:src="@drawable/ic_aspect" android:contentDescription="Aspect ratio"/>
         <ImageButton android:id="@+id/btnHide" android:layout_width="48dp" android:layout_height="48dp" android:layout_margin="4dp" android:background="@drawable/circle_btn" android:padding="12dp" android:src="@drawable/ic_subtitle" android:contentDescription="btnHide"/>
         <ImageButton android:id="@+id/btnMenu" android:layout_width="48dp" android:layout_height="48dp" android:layout_margin="4dp" android:background="@drawable/circle_btn" android:padding="12dp" android:src="@drawable/ic_more" android:contentDescription="btnMenu"/>
     </LinearLayout>
@@ -17,10 +15,14 @@
             <TextView android:id="@+id/duration" android:text="00:00" android:textColor="#FFFFFF" android:background="@drawable/time_pill" android:paddingStart="6dp" android:paddingEnd="6dp" android:paddingTop="2dp" android:paddingBottom="2dp" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
         </LinearLayout>
         <LinearLayout android:orientation="horizontal" android:gravity="center" android:layout_width="match_parent" android:layout_height="wrap_content">
+        <ImageButton android:id="@+id/btnInfo" android:layout_width="48dp" android:layout_height="48dp" android:layout_margin="4dp" android:background="@drawable/circle_btn" android:padding="12dp" android:src="@drawable/ic_repeat" android:contentDescription="btnInfo"/>
+            
             <TextView android:id="@+id/btnSpeed" android:text="1x" android:textColor="#FFFFFF" android:gravity="center" android:layout_width="48dp" android:layout_height="48dp" android:layout_margin="4dp" android:background="@drawable/circle_btn"/>
             <ImageButton android:id="@+id/btnPrev" android:layout_width="48dp" android:layout_height="48dp" android:layout_margin="4dp" android:background="@drawable/circle_btn" android:padding="12dp" android:src="@drawable/ic_prev" android:contentDescription="btnPrev"/>
             <ImageButton android:id="@+id/btnPlay" android:layout_width="48dp" android:layout_height="48dp" android:layout_margin="4dp" android:background="@drawable/circle_btn" android:padding="12dp" android:src="@drawable/ic_pause" android:contentDescription="btnPlay"/>
             <ImageButton android:id="@+id/btnNext" android:layout_width="48dp" android:layout_height="48dp" android:layout_margin="4dp" android:background="@drawable/circle_btn" android:padding="12dp" android:src="@drawable/ic_next" android:contentDescription="btnNext"/>
+
+        <ImageButton android:id="@+id/btnAspect" android:layout_width="48dp" android:layout_height="48dp" android:layout_margin="4dp" android:background="@drawable/circle_btn" android:padding="12dp" android:src="@drawable/ic_aspect" android:contentDescription="Aspect ratio"/>
             <ImageButton android:id="@+id/btnVolume" android:layout_width="48dp" android:layout_height="48dp" android:layout_margin="4dp" android:background="@drawable/circle_btn" android:padding="12dp" android:src="@drawable/ic_volume" android:contentDescription="btnVolume"/>
         </LinearLayout>
     </LinearLayout>

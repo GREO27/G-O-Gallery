@@ -379,6 +379,7 @@ applyBars(resources.configuration)
         slider("Bottom distance (%)", 0, 40, prefs.subBottom) { prefs.subBottom = it }
         slider("Bold size", 0, 3, prefs.subBoldSize) { prefs.subBoldSize = it }
         slider("Outline size", 0, 10, prefs.subOutlineSize) { prefs.subOutlineSize = it }
+        slider("Background size", 0, 30, prefs.subBgSize) { prefs.subBgSize = it }
         slider("Background opacity (%)", 0, 100, prefs.subBgOpacity) { prefs.subBgOpacity = it }
         layout.addView(android.widget.CheckBox(this).apply {
             text = "Bold"; isChecked = prefs.subBold
