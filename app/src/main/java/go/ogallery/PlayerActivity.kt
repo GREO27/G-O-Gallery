@@ -55,8 +55,8 @@ class PlayerActivity : AppCompatActivity() {
                 val now = System.currentTimeMillis()
                 if (now - lastTap < 300) {
                     val sec = prefs.tapSeconds * 1000L
-                    if (e.x < v.width / 2) { player?.seekTo(((player?.currentPosition ?: 0) - sec).coerceAtLeast(0)); toast("-" + prefs.tapSeconds + "s") }
-                    else { player?.seekTo((player?.currentPosition ?: 0) + sec); toast("+" + prefs.tapSeconds + "s") }
+                    if (e.x < v.width / 2) { player?.seekTo(((player?.currentPosition ?: 0) - sec).coerceAtLeast(0)); topToast("-" + prefs.tapSeconds) }
+                    else { player?.seekTo((player?.currentPosition ?: 0) + sec); topToast("+" + prefs.tapSeconds) }
                     lastTap = 0
                 } else lastTap = now
             }
@@ -95,6 +95,12 @@ class PlayerActivity : AppCompatActivity() {
                     toast(modes[i])
                 }.show()
         }
+        b.btnAspect.setOnLongClickListener {
+            requestedOrientation = if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT)
+                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            true
+        }
         b.btnHide.setOnClickListener { showSubtitleMenu() }
         b.btnHide.setOnLongClickListener { showSubtitleMenu(); true }
         b.playerView.setOnClickListener { toggleBars() }
@@ -108,6 +114,17 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun currentPath() = paths.getOrNull(index) ?: ""
     private fun toast(t: String) = Toast.makeText(this, t, Toast.LENGTH_SHORT).show()
+    private fun topToast(t: String) {
+        val tv = android.widget.TextView(this).apply {
+            text = t; setTextColor(android.graphics.Color.WHITE); textSize = 16f
+            setPadding(32, 16, 32, 16); setBackgroundResource(R.drawable.time_pill)
+        }
+        Toast(this).apply {
+            duration = Toast.LENGTH_SHORT; view = tv
+            setGravity(android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL, 0, 48)
+            show()
+        }
+    }
 
     private fun toggleBars() {
         val v = if (b.topBar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
