@@ -181,8 +181,7 @@ class PlayerActivity : AppCompatActivity() {
         })
         exo.addListener(object : Player.Listener {
             override fun onCues(cueGroup: CueGroup) {
-                val text = cueGroup.cues.mapNotNull { it.text }.joinToString("
-")
+                val text = cueGroup.cues.mapNotNull { it.text }.joinToString(" ")
                 b.subText.text = text
                 b.subText.visibility = if (!subOn || text.isEmpty()) View.GONE else View.VISIBLE
                 applySubStyle()
