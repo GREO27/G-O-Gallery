@@ -28,6 +28,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var prefs: Prefs
     private var folders: List<Folder> = emptyList()
     private var current: Folder? = null
+    private var prevFolder: Folder? = null
+    private var lastRefresh = 0L
     private var allMode = false
     private var savedScroll: android.os.Parcelable? = null
     private val pool = Executors.newFixedThreadPool(3)
@@ -43,14 +45,14 @@ class MainActivity : AppCompatActivity() {
             when (e.action) {
                 MotionEvent.ACTION_DOWN -> { downY = e.y; pulled = false }
                 MotionEvent.ACTION_MOVE -> {
-                    if (prefs.swipeRefresh && !b.grid.canScrollVertically(-1) && e.y - downY > 40f * resources.displayMetrics.density) {
+                    if (prefs.swipeRefresh && System.currentTimeMillis() - lastRefresh >= 1000 && !b.grid.canScrollVertically(-1) && e.y - downY > b.grid.height * 0.80f) {
                         if (b.refreshBar.visibility != View.VISIBLE) {
                             b.refreshBar.visibility = View.VISIBLE
                             b.refreshBar.alpha = 0f; b.refreshBar.translationY = -24f * resources.displayMetrics.density
                             b.refreshBar.animate().alpha(1f).translationY(0f).setDuration(250).start()
                         }
-                        if (!pulled && e.y - downY > b.grid.height * 0.65f) {
-                            pulled = true; load()
+                        if (!pulled) {
+                            pulled = true; lastRefresh = System.currentTimeMillis(); load()
                         }
                     }
                 }
@@ -76,8 +78,11 @@ class MainActivity : AppCompatActivity() {
         }).attachToRecyclerView(b.grid)
         b.btnMenu.setOnClickListener { showMenu(it) }
         b.btnAll.setOnClickListener {
-            if (allMode) { allMode = false; showFolders() }
-            else { allMode = true; current = null; showVideos(folders.flatMap { it.videos }, "All videos") }
+            if (allMode) {
+                allMode = false
+                val pf = prevFolder
+                if (pf != null) { current = pf; showVideos(pf.videos, pf.name) } else showFolders()
+            } else { prevFolder = current; allMode = true; current = null; showVideos(folders.flatMap { it.videos }, "All videos") }
         }
         b.search.addTextChangedListener(object : android.text.TextWatcher {
             override fun afterTextChanged(e: android.text.Editable?) { filter(e?.toString() ?: "") }
@@ -106,7 +111,8 @@ class MainActivity : AppCompatActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (current != null || allMode) { current = null; allMode = false; showFolders() }
+        if (allMode && prevFolder != null) { allMode = false; current = prevFolder; showVideos(prevFolder!!.videos, prevFolder!!.name) }
+        else if (current != null || allMode) { current = null; allMode = false; showFolders() }
         else super.onBackPressed()
     }
 
@@ -214,7 +220,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun showMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
-        menu.menu.add("Sort by"); menu.menu.add("Change view type"); menu.menu.add("Settings"); menu.menu.add("About")
+        menu.menu.add("Sort by"); menu.menu.add("Change view type")
+        if (current != null) menu.menu.add("Hide folder thumbnail: " + if (prefs.hiddenThumbFolders.lines().contains(current!!.path)) "On" else "Off")
+        menu.menu.add("Settings"); menu.menu.add("About")
         menu.setOnMenuItemClickListener {
             when (it.title) {
                 "Sort by" -> {
@@ -228,7 +236,7 @@ class MainActivity : AppCompatActivity() {
                     androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Sort by").setView(layout)
                         .setSingleChoiceItems(items, folderSort(current?.path)) { d, i ->
                             if (onlyThis && current != null) setFolderSort(current!!.path, i)
-                            else { prefs.sort = i; prefs.folderSorts = "" }
+                            else { prefs.sort = i; prefs.folderSorts = ""; prefs.folderOrder = "" }
                             d.dismiss()
                             if (allMode) showVideos(folders.flatMap { it.videos }, "All videos")
                             else if (current != null) showVideos(current!!.videos, current!!.name)
@@ -253,6 +261,12 @@ class MainActivity : AppCompatActivity() {
                             d.dismiss()
                         }.show()
                 }
+                "Hide folder thumbnail: On", "Hide folder thumbnail: Off" -> {
+                    val path = current!!.path
+                    val set = prefs.hiddenThumbFolders.lines().filter { it.isNotEmpty() }.toMutableSet()
+                    if (set.contains(path)) set.remove(path) else set.add(path)
+                    prefs.hiddenThumbFolders = set.joinToString("\n")
+                }
                 "Settings" -> showSettings()
                 "About" -> showAbout()
             }
@@ -275,8 +289,7 @@ class MainActivity : AppCompatActivity() {
         sw("Hold sides for 2x", prefs.holdSpeed) { prefs.holdSpeed = it }
         sw("Tap sides for next/prev", prefs.tapSide) { prefs.tapSide = it }
         sw("Swipe down to refresh", prefs.swipeRefresh) { prefs.swipeRefresh = it }
-        row("Default sort") { androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Default sort").setSingleChoiceItems(arrayOf("Date","Name","Size","Duration"), prefs.sort) { d, i -> prefs.sort = i; prefs.folderSorts = ""; d.dismiss(); load() }.show() }
-        sw("Hide folder thumbnails", prefs.hideFolderThumb) { prefs.hideFolderThumb = it; showFolders() }
+        row("Default sort") { androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Default sort").setSingleChoiceItems(arrayOf("Date","Name","Size","Duration"), prefs.sort) { d, i -> prefs.sort = i; prefs.folderSorts = ""; prefs.folderOrder = ""; d.dismiss(); load() }.show() }
         row("Refresh files") { load() }
         androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Settings").setView(ScrollView(this).apply { addView(layout) }).setPositiveButton("Oke", null).show()
     }
@@ -351,7 +364,7 @@ class MainActivity : AppCompatActivity() {
                 h.bind.count.text = f.videos.size.toString()
             }
             h.bind.thumb.setImageBitmap(null)
-            if (!prefs.hideFolderThumb) f.videos.firstOrNull()?.let { thumb(it, h.bind.thumb) }
+            if (!prefs.hiddenThumbFolders.lines().contains(f.path)) f.videos.firstOrNull()?.let { thumb(it, h.bind.thumb) }
             h.bind.root.setOnClickListener { savedScroll = b.grid.layoutManager?.onSaveInstanceState(); current = f; showVideos(f.videos, f.name) }
         }
     }

@@ -136,9 +136,14 @@ applyBars(resources.configuration)
     }
     private fun currentPath() = paths.getOrNull(index) ?: ""
     private fun toast(t: String) {
-        b.seekToast.text = t; b.seekToast.visibility = View.VISIBLE
+        b.seekToast.text = t
+        b.seekToast.animate().cancel()
+        b.seekToast.alpha = 0f; b.seekToast.visibility = View.VISIBLE
+        b.seekToast.animate().alpha(1f).setDuration(50).start()
         b.seekToast.removeCallbacks(null)
-        b.seekToast.postDelayed({ b.seekToast.visibility = View.GONE }, 200)
+        b.seekToast.postDelayed({
+            b.seekToast.animate().alpha(0f).setDuration(50).withEndAction { b.seekToast.visibility = View.GONE }.start()
+        }, 400)
     }
     private fun topToast(t: String) = toast(t)
 
