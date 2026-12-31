@@ -390,6 +390,6 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         if (b.seekToast.visibility != View.VISIBLE) { b.seekToast.alpha = 0f; b.seekToast.visibility = View.VISIBLE; b.seekToast.animate().alpha(1f).setDuration(100L).start() }
         else b.seekToast.alpha = 1f
         handler.postDelayed(hideToastRunnable, 500L)
-    },400) }
+    }
     private fun fmt(ms: Long): String { val s=ms/1000; return "%02d:%02d".format(s/60,s%60) }
 }
