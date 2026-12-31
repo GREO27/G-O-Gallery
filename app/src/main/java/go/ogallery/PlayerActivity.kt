@@ -138,10 +138,15 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
                 b.btnHide.alpha = if (subEnabled) 1f else 0.5f; d.dismiss()
             }.show()
     }
+    private fun isRichSub(): Boolean {
+        val codec = currentSubCodec.ifEmpty { mpv?.getPropertyString("current-tracks/sub/codec") ?: "" }.lowercase()
+        val ext = externalSub?.let { File(it).extension.lowercase() } ?: ""
+        return codec in listOf("ass","ssa","ttml","xml") || ext in listOf("ass","ssa","ttml","xml")
+    }
     private fun applySubStyle(codec: String = currentSubCodec) {
         if (codec.isNotEmpty()) currentSubCodec = codec
-        val rich = currentSubCodec.lowercase() in listOf("ass","ssa","ttml","xml") || externalSub?.let { File(it).extension.lowercase() in listOf("ass","ssa","ttml","xml") } == true
-        if (!subEnabled) { b.subCustom.text = ""; b.subCustom.invalidate(); b.subCustom.visibility = View.GONE; return }
+        val rich = isRichSub()
+        if (!subEnabled || rich) { b.subCustom.text = ""; b.subCustom.visibility = View.GONE; b.subCustom.invalidate(); if (!subEnabled) return }
         if (rich) {
             b.subCustom.visibility = View.GONE
             mpv?.setPropertyString("sub-visibility", "yes")
@@ -354,7 +359,13 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     override fun eventProperty(name: String, value: Double) {}
     override fun eventProperty(name: String, value: Boolean) {}
     override fun eventProperty(name: String, value: String) {
-        if (name == "sub-text") runOnUiThread { b.subCustom.text = value; b.subCustom.invalidate() }
+        if (name == "sub-text") runOnUiThread {
+            if (!subEnabled || isRichSub()) {
+                if (b.subCustom.text.isNotEmpty() || b.subCustom.visibility != View.GONE) {
+                    b.subCustom.text = ""; b.subCustom.visibility = View.GONE; b.subCustom.invalidate()
+                }
+            } else { b.subCustom.visibility = View.VISIBLE; b.subCustom.text = value; b.subCustom.invalidate() }
+        }
     }
     override fun event(eventId: Int) { runOnUiThread { if (mpv?.getPropertyBoolean("eof-reached") == true) when(repeatMode){2->move(1);3->{index=paths.indices.random();loadCurrent()}} } }
     private fun toast(msg: String) { b.seekToast.text=msg; b.seekToast.visibility=View.VISIBLE; handler.postDelayed({b.seekToast.visibility=View.GONE},400) }

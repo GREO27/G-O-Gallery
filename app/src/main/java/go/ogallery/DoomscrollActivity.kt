@@ -15,6 +15,7 @@ class DoomscrollActivity : AppCompatActivity() {
     private var muted = false
     private val pool = mutableMapOf<Int, MPVLib>()
     private val surfaces = mutableMapOf<Int, Surface>()
+    private val loadedPaths = mutableMapOf<Int, String>()
     private val handler = Handler(Looper.getMainLooper())
     private val progress = object : Runnable { override fun run() {
         val mpv = pool[current]
@@ -30,7 +31,7 @@ class DoomscrollActivity : AppCompatActivity() {
         paths = intent.getStringArrayListExtra("paths") ?: emptyList()
         val d = resources.displayMetrics.density
         b.header.setPadding((8*d).toInt(), (8*d).toInt(), (8*d).toInt(), 0)
-        b.pager.layoutManager = LinearLayoutManager(this)
+        b.pager.layoutManager = LinearLayoutManager(this); b.pager.setItemViewCacheSize(2)
         b.pager.adapter = object : RecyclerView.Adapter<Holder>() {
             override fun onCreateViewHolder(p: ViewGroup, t: Int): Holder {
                 val vb = ItemDoomscrollVideoBinding.inflate(layoutInflater, p, false)
@@ -66,6 +67,11 @@ class DoomscrollActivity : AppCompatActivity() {
         }
         val snap = PagerSnapHelper(); snap.attachToRecyclerView(b.pager)
         b.pager.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(rv: RecyclerView, newState: Int) {
+                if (newState == RecyclerView.SCROLL_STATE_IDLE) handler.postDelayed({
+                    pool.keys.filter { kotlin.math.abs(it - current) > 1 }.forEach { pool.remove(it)?.destroy(); loadedPaths.remove(it) }
+                }, 300)
+            }
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
                 val lm = rv.layoutManager as LinearLayoutManager
                 for (pos in lm.findFirstVisibleItemPosition()..lm.findLastVisibleItemPosition()) {
@@ -100,13 +106,15 @@ class DoomscrollActivity : AppCompatActivity() {
     private fun playerFor(i: Int): MPVLib = pool.getOrPut(i) {
         MPVLib.create(this)!!.apply {
             setOptionString("ao","audiotrack,opensles"); setOptionString("vo","gpu"); setOptionString("gpu-context","android")
-            setOptionString("hwdec","mediacodec-copy"); setOptionString("loop-file","inf")
+            setOptionString("hwdec","mediacodec,mediacodec-copy,auto"); setOptionString("loop-file","inf")
+            setOptionString("vd-lavc-fast","yes"); setOptionString("cache","no"); setOptionString("demuxer-readahead-secs","1")
+            setOptionString("hr-seek","no"); setOptionString("hr-seek-framedrop","yes")
             setOptionString("keep-open","yes"); setOptionString("sid","no"); init()
         }
     }
     private fun load(i: Int, play: Boolean) {
         val mpv = playerFor(i)
-        mpv.command(arrayOf("loadfile", paths[i], "replace"))
+        if (loadedPaths[i] != paths[i]) { mpv.command(arrayOf("loadfile", paths[i], "replace")); loadedPaths[i] = paths[i] }
         mpv.setPropertyString("mute", if (muted) "yes" else "no"); mpv.setPropertyDouble("volume", 100.0)
         mpv.setPropertyBoolean("pause", !play)
     }
@@ -118,7 +126,7 @@ class DoomscrollActivity : AppCompatActivity() {
         mpv.setPropertyString("mute", if (muted) "yes" else "no"); mpv.setPropertyDouble("volume", 100.0)
         mpv.setPropertyBoolean("pause", false)
         b.btnPlayPause.setImageResource(R.drawable.ic_pause)
-        pool.keys.filter { kotlin.math.abs(it - current) > 1 }.forEach { pool.remove(it)?.destroy() }
+        
     }
     private fun go(pos: Int) { if (pos in paths.indices) b.pager.smoothScrollToPosition(pos) }
     private fun fmt(sec: Double): String { val s = sec.toLong(); return "%02d:%02d".format(s/60,s%60) }

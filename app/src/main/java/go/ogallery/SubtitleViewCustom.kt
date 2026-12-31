@@ -1,5 +1,6 @@
 package go.ogallery
 import android.content.Context
+import android.os.Build
 import android.graphics.*
 import android.util.AttributeSet
 import android.view.View
@@ -13,8 +14,11 @@ class SubtitleViewCustom @JvmOverloads constructor(c: Context, a: AttributeSet? 
         val d = resources.displayMetrics.density
         paint.textSize = textSizeSp * resources.displayMetrics.scaledDensity
         if (fontFile != cachedFontPath) { cachedFontPath = fontFile; cachedTypeface = fontFile?.let { try { Typeface.createFromFile(it) } catch (_: Exception) { null } } }
-        paint.typeface = cachedTypeface ?: if (bold || boldSize > 0) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-        paint.isFakeBoldText = boldSize > 0
+        val base = cachedTypeface ?: Typeface.DEFAULT
+        val effectiveBold = when { boldSize > 0 -> boldSize; bold -> 1; else -> 0 }
+        paint.isFakeBoldText = false
+        paint.typeface = if (Build.VERSION.SDK_INT >= 28) Typeface.create(base, intArrayOf(400,550,700,900)[effectiveBold], false)
+            else Typeface.create(base, if (effectiveBold == 0) Typeface.NORMAL else Typeface.BOLD)
         paint.textAlign = Paint.Align.CENTER
         val lines = text.split("\n")
         val padH = bgSize * 1.5f * d; val padV = bgSize * 0.6f * d
@@ -32,7 +36,8 @@ class SubtitleViewCustom @JvmOverloads constructor(c: Context, a: AttributeSet? 
                 paint.strokeJoin = Paint.Join.ROUND; paint.color = Color.BLACK
                 canvas.drawText(line, width/2f, y, paint)
             }
-            paint.style = Paint.Style.FILL; paint.color = color
+            if (Build.VERSION.SDK_INT < 28 && effectiveBold >= 2) { paint.style = Paint.Style.FILL_AND_STROKE; paint.strokeWidth = (if (effectiveBold == 2) 0.4f else 0.9f) * d } else paint.style = Paint.Style.FILL
+            paint.color = color
             canvas.drawText(line, width/2f, y, paint)
         }
     }

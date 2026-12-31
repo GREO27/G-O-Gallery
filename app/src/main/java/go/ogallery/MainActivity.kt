@@ -238,7 +238,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
-        menu.menu.add("Sort by"); menu.menu.add("Change view type")
+        menu.menu.add("Sort by"); menu.menu.add("Change view type"); menu.menu.add("Refresh")
         if (current != null) menu.menu.add("Hide folder thumbnail: " + if (prefs.hiddenThumbFolders.lines().contains(current!!.path)) "On" else "Off")
         menu.menu.add("Settings"); menu.menu.add("About")
         menu.setOnMenuItemClickListener {
@@ -285,12 +285,19 @@ class MainActivity : AppCompatActivity() {
                     if (set.contains(path)) set.remove(path) else set.add(path)
                     prefs.hiddenThumbFolders = set.joinToString("\n")
                 }
+                "Refresh" -> load()
                 "Settings" -> showSettings()
                 "About" -> showAbout()
             }
             true
         }
         menu.show()
+        try {
+            val f = menu.javaClass.getDeclaredField("mPopup"); f.isAccessible = true
+            val popup = f.get(menu); val lf = popup.javaClass.getDeclaredField("mDropDownList"); lf.isAccessible = true
+            val list = lf.get(popup) as android.widget.ListView
+            list.clipToOutline = true; list.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+        } catch (_: Exception) {}
     }
 
     private fun showSettings() {
@@ -324,6 +331,7 @@ class MainActivity : AppCompatActivity() {
         sw("Swipe down to refresh", prefs.swipeRefresh) { prefs.swipeRefresh = it }
         divider()
         row("Default sort", arrayOf("Date", "Name", "Size", "Duration")[prefs.sort]) { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Default sort").setSingleChoiceItems(arrayOf("Date","Name","Size","Duration"), prefs.sort) { d, i -> prefs.sort = i; prefs.folderSorts = ""; prefs.folderOrder = ""; d.dismiss(); load() }.show() }
+        row("Decoder bawaan", when(prefs.defaultDecoder){"hw"->"HW";"sw"->"SW";else->"HW+"}) { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Decoder bawaan").setSingleChoiceItems(arrayOf("HW","HW+","SW"), listOf("hw","hw_plus","sw").indexOf(prefs.defaultDecoder)) { d, j -> prefs.defaultDecoder = listOf("hw","hw_plus","sw")[j]; d.dismiss() }.show() }
         row("Refresh files") { load() }
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Settings").setView(ScrollView(this).apply { addView(layout) }).setPositiveButton("Oke", null).show()
     }
