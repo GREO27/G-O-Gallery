@@ -393,7 +393,9 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         if (!land && savedPortraitTopInset == 0 && stableTop > 0) savedPortraitTopInset = stableTop
         val topPad = if (land) (8*d).toInt() else (if (savedPortraitTopInset > 0) savedPortraitTopInset else (24*d).toInt()) + (12*d).toInt()
         b.topBar.setPadding((8*d).toInt(), topPad, (8*d).toInt(), 0)
-        val bottomPad = (if (land) 4 else 16) * d; b.bottomBar.setPadding((8 * d).toInt(), 0, (8 * d).toInt(), bottomPad.toInt())
+        val sidePad = (8 * d).toInt(); val bottomPad = (if (land) 10 else 16) * d; b.bottomBar.setPadding(sidePad, 0, sidePad, bottomPad.toInt())
+        (b.time.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let { lp -> lp.marginStart = (4 * d).toInt(); b.time.layoutParams = lp }
+        (b.duration.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let { lp -> lp.marginEnd = (4 * d).toInt(); b.duration.layoutParams = lp }
     }
     private fun setupInsets() {
         ViewCompat.setOnApplyWindowInsetsListener(b.root) { _, insets ->
