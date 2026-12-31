@@ -409,7 +409,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
                 val id = resources.getIdentifier("navigation_bar_height","dimen","android"); if (id > 0) bottom = resources.getDimensionPixelSize(id)
             }
             val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-            val base = ((if(land)4 else 16)*resources.displayMetrics.density).toInt()
+            val base = ((if (land) 10 else 16) * resources.displayMetrics.density).toInt()
             b.bottomBar.setPadding(b.bottomBar.paddingLeft,b.bottomBar.paddingTop,b.bottomBar.paddingRight,if(land) base else maxOf(base,bottom)); insets
         }; ViewCompat.requestApplyInsets(b.root)
     }
