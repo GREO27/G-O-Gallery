@@ -75,6 +75,7 @@ class DoomscrollActivity : AppCompatActivity() {
         if (paths.isEmpty()) return
         b.title.text = File(paths[current]).nameWithoutExtension
         mpv?.command(arrayOf("loadfile", paths[current], "replace"))
+        if (b.mpvSurface.height > 0) { b.mpvSurface.translationY = b.mpvSurface.height.toFloat(); b.mpvSurface.animate().translationY(0f).setDuration(220).start() }
         mpv?.setPropertyString("mute", if (muted) "yes" else "no"); mpv?.setPropertyDouble("volume", 100.0); mpv?.setPropertyBoolean("pause", false)
         b.btnPlayPause.setImageResource(R.drawable.ic_pause)
     }
