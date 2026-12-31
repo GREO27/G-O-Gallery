@@ -28,7 +28,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     private var speed = 1f
     private var aspectMode = 0
     private var decoderMode: String? = null
-    private var externalSub: String? = null; private var currentSubCodec = ""
+    private var externalSub: String? = null; private var currentSubCodec = ""; private var savedPortraitTopInset = 0
     private var fontPath: String? = null
     private var muted = false
     private var slideshow: Runnable? = null
@@ -139,13 +139,32 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             }.show()
     }
     private fun applyCutoutMode(isLandscape: Boolean) {
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
         if (android.os.Build.VERSION.SDK_INT >= 28) {
-            val hide = if (isLandscape) prefs.hideNotchLandscape else prefs.hideNotchPortrait
-            val mode = if (hide) WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-            if (window.attributes.layoutInDisplayCutoutMode != mode) {
-                val lp = window.attributes; lp.layoutInDisplayCutoutMode = mode; window.attributes = lp
-            }
+            val lp = window.attributes
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            window.attributes = lp
         }
+        androidx.core.view.WindowInsetsControllerCompat(window, window.decorView).apply {
+            show(WindowInsetsCompat.Type.statusBars()); isAppearanceLightStatusBars = false
+        }
+        applyCutoutMask(isLandscape)
+    }
+    private fun applyCutoutMask(isLandscape: Boolean) {
+        val hide = if (isLandscape) prefs.hideNotchLandscape else prefs.hideNotchPortrait
+        if (!hide) { b.notchMask.visibility = View.GONE; return }
+        val ins = ViewCompat.getRootWindowInsets(b.root)?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.statusBars())
+        val lp = b.notchMask.layoutParams as android.widget.FrameLayout.LayoutParams
+        if (!isLandscape) {
+            lp.width = -1; lp.height = maxOf(ins?.top ?: 0, (28 * resources.displayMetrics.density).toInt())
+            lp.gravity = android.view.Gravity.TOP
+        } else {
+            val left = ins?.left ?: 0; val right = ins?.right ?: 0
+            lp.width = maxOf(left, right, (28 * resources.displayMetrics.density).toInt()); lp.height = -1
+            lp.gravity = if (right > left) android.view.Gravity.END else android.view.Gravity.START
+        }
+        b.notchMask.layoutParams = lp; b.notchMask.visibility = View.VISIBLE
     }
     private fun isRichSub(): Boolean {
         val codec = currentSubCodec.ifEmpty { mpv?.getPropertyString("current-tracks/sub/codec") ?: "" }.lowercase()
@@ -335,8 +354,10 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     private fun applyBars(c: Configuration) {
         val land = c.orientation == Configuration.ORIENTATION_LANDSCAPE; val d = resources.displayMetrics.density
         val stableTop = ViewCompat.getRootWindowInsets(b.root)?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout())?.top ?: 0
-        val topPad = if (land) (8*d).toInt() else maxOf(stableTop, (28*d).toInt())
+        if (!land && savedPortraitTopInset == 0 && stableTop > 0) savedPortraitTopInset = stableTop
+        val topPad = if (land) (8*d).toInt() else (if (savedPortraitTopInset > 0) savedPortraitTopInset else (36*d).toInt()) + (6*d).toInt()
         b.topBar.setPadding((8*d).toInt(), topPad, (8*d).toInt(), 0)
+        applyCutoutMask(land)
         b.bottomBar.setPadding(((if(land)4 else 16)*d).toInt(),0,((if(land)4 else 16)*d).toInt(),((if(land)4 else 16)*d).toInt())
     }
     private fun setupInsets() {
