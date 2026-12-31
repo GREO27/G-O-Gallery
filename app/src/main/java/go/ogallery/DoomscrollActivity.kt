@@ -20,12 +20,15 @@ class DoomscrollActivity : AppCompatActivity() {
     private var savedPortraitTopInset = 0
     private val pool = mutableMapOf<Int, MPVLib>()
     private val surfaces = mutableMapOf<Int, Surface>()
+    private val mpvExec = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val durations = mutableMapOf<Int, Double>()
     private val loadedPaths = mutableMapOf<Int, String>()
     private val textures = mutableMapOf<Int, SurfaceTexture>()
     private val handler = Handler(Looper.getMainLooper())
     private val progress = object : Runnable { override fun run() {
         val mpv = pool[current]
         val pos = mpv?.getPropertyDouble("time-pos") ?: 0.0; val dur = mpv?.getPropertyDouble("duration") ?: 0.0
+        if (dur > 0) durations[current] = dur
         if (dur > 0) b.seek.progress = (pos * 1000 / dur).toInt()
         b.time.text = fmt(pos) + " / " + fmt(dur); handler.postDelayed(this, 500)
     } }
@@ -155,7 +158,7 @@ class DoomscrollActivity : AppCompatActivity() {
         MPVLib.create(this)!!.apply {
             setOptionString("ao","audiotrack,opensles"); setOptionString("vo","gpu"); setOptionString("gpu-context","android")
             setOptionString("hwdec","mediacodec"); setOptionString("loop-file","inf")
-            setOptionString("vd-lavc-fast","yes"); setOptionString("cache","no"); setOptionString("demuxer-readahead-secs","1")
+            setOptionString("vd-lavc-fast","yes"); setOptionString("cache","no"); setOptionString("demuxer-readahead-secs","1"); setOptionString("demuxer-max-bytes","8MiB"); setOptionString("demuxer-max-back-bytes","4MiB")
             setOptionString("hr-seek","no"); setOptionString("hr-seek-framedrop","yes")
             setOptionString("demuxer-lavf-probesize","65536"); setOptionString("demuxer-lavf-analyzeduration","0.5")
             setOptionString("audio-buffer","0.1"); setOptionString("video-sync","audio")
@@ -167,18 +170,18 @@ class DoomscrollActivity : AppCompatActivity() {
     }
     private fun load(i: Int, play: Boolean) {
         val mpv = playerFor(i)
+
         if (loadedPaths[i] != paths[i]) { mpv.command(arrayOf("loadfile", paths[i], "replace")); loadedPaths[i] = paths[i] }
         mpv.setPropertyString("mute", if (muted) "yes" else "no"); mpv.setPropertyDouble("volume", 100.0)
         mpv.setPropertyBoolean("pause", !play)
     }
     private fun activate(pos: Int) {
-        pool[current]?.setPropertyBoolean("pause", true); pool[current]?.setPropertyString("mute", "yes"); pool[current]?.command(arrayOf("seek", "0", "absolute"))
+        pool[current]?.setPropertyBoolean("pause", true); pool[current]?.setPropertyString("mute", "yes"); val old = pool[current]; handler.postDelayed({ mpvExec.execute { old?.command(arrayOf("seek", "0", "absolute+keyframes")) } }, 250)
         current = pos
         b.title.text = File(paths[current]).nameWithoutExtension
         val mpv = playerFor(current)
-        mpv.command(arrayOf("seek", "0", "absolute"))
         mpv.setPropertyString("mute", if (muted) "yes" else "no"); mpv.setPropertyDouble("volume", 100.0)
-        mpv.setPropertyBoolean("pause", false); b.seek.progress = 0; b.time.text = "00:00 / 00:00"
+        mpv.setPropertyBoolean("pause", false); b.seek.progress = 0; b.time.text = "00:00 / " + fmt(durations[current] ?: 0.0)
         b.btnPlayPause.setImageResource(R.drawable.ic_pause)
         
     }
@@ -188,7 +191,7 @@ class DoomscrollActivity : AppCompatActivity() {
     override fun onDestroy() {
         handler.removeCallbacks(progress)
         pool.values.forEach { it.detachSurface(); it.destroy() }; pool.clear(); loadedPaths.clear(); textures.clear()
-        surfaces.values.forEach { it.release() }; surfaces.clear()
+        surfaces.values.forEach { it.release() }; surfaces.clear(); mpvExec.shutdown()
         super.onDestroy()
     }
 }
