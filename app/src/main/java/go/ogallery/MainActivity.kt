@@ -441,11 +441,11 @@ class MainActivity : AppCompatActivity() {
             val sec = v.duration / 1000
             val dur = if (sec > 0) "%d:%02d".format(sec / 60, sec % 60) else ""
             if (h is HL) {
-                h.bind.name.text = (if (prefs.isWatched(video.path)) "Watched • " else "Unwatched • ") + v.name
+                h.bind.name.text = v.name
                 h.bind.duration.text = dur
                 val mb = v.size / 1024.0 / 1024.0
                 val date = java.text.SimpleDateFormat("d MMM", java.util.Locale.ENGLISH).format(java.util.Date(v.date * 1000))
-                h.bind.meta.text = "%.1f MB  •  %s".format(mb, date)
+                h.bind.meta.text = (if (prefs.isWatched(v.path)) "Watched • " else "Unwatched • ") + "%.1f MB  •  %s".format(mb, date)
                 h.bind.thumb.setImageBitmap(null); thumb(v, h.bind.thumb); bindBadges(v, h.bind.quality)
                 h.bind.root.setOnClickListener { play(items, i) }
                 h.bind.root.setOnLongClickListener { longPressVideo(v); true }

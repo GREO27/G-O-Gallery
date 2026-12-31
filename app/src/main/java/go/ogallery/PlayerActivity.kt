@@ -418,7 +418,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         try { nm.notify(42,n) } catch (_: Exception) {}
     }
     override fun onPause() {
-        runCatching { val pos = ((mpv?.getPropertyDouble("time-pos") ?: 0.0) * 1000).toLong(); val dur = ((mpv?.getPropertyDouble("duration") ?: 0.0) * 1000).toLong(); if (dur > 0) prefs.saveProgress(paths[index], pos, dur) } super.onPause(); if (!prefs.backgroundPlay) mpv?.setPropertyBoolean("pause", true) }
+        runCatching { val pos = ((mpv?.getPropertyDouble("time-pos") ?: 0.0) * 1000).toLong(); val dur = ((mpv?.getPropertyDouble("duration") ?: 0.0) * 1000).toLong(); if (dur > 0) prefs.saveProgress(paths[index], pos, dur) }; super.onPause(); if (!prefs.backgroundPlay) mpv?.setPropertyBoolean("pause", true) }
     override fun onDestroy() { handler.removeCallbacks(sleepRunnable); handler.removeCallbacks(sleepTick); getSystemService(android.app.NotificationManager::class.java).cancel(42); slideshow?.let{handler.removeCallbacks(it)}; handler.removeCallbacks(progress); mpv?.removeObserver(this); mpv?.destroy(); mpv=null; super.onDestroy() }
     override fun eventProperty(name: String) {}
     override fun eventProperty(name: String, value: Long) {}
