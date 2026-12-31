@@ -21,6 +21,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     private var mpv: MPVLib? = null
     private var paths: List<String> = emptyList()
     private var index = 0
+    private var bottomScrimBg: android.graphics.drawable.Drawable? = null
     private var barsVisible = true
     private var subEnabled = false
     private var lastSid = 1
@@ -94,7 +95,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         })
     }
     private fun hwdec() = when (decoderMode ?: prefs.defaultDecoder) { "hw" -> "mediacodec"; "sw" -> "no"; else -> "mediacodec-copy" }
-    private fun loadCurrent() { eofGuard = false; barsVisible = true; listOf(b.topBar, b.bottomBar, b.scrimTopView).forEach { it.animate().cancel(); it.alpha = 1f; it.visibility = android.view.View.VISIBLE };
+    private fun loadCurrent() { eofGuard = false; barsVisible = true; listOf(b.topBar, b.bottomBar).forEach { it.animate().cancel(); it.alpha = 1f; it.visibility = android.view.View.VISIBLE }; applyGradientVisibility();
         if (paths.isEmpty()) return
         val path = paths[index]; b.title.text = File(path).name
         mpv?.setPropertyString("hwdec", hwdec())
@@ -367,7 +368,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     }
     private fun applyGradientVisibility() {
         if (prefs.hideFade) { b.scrimTopView.visibility = View.GONE; b.bottomBar.background = null }
-        else if (barsVisible) b.scrimTopView.visibility = View.VISIBLE
+        else { b.bottomBar.background = bottomScrimBg; b.scrimTopView.visibility = if (barsVisible) View.VISIBLE else View.GONE }
     }
     private fun setBarsVisible(show: Boolean, animate: Boolean = true) {
         if (barsVisible == show && animate) return
