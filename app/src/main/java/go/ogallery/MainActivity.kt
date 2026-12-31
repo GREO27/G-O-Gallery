@@ -329,6 +329,8 @@ class MainActivity : AppCompatActivity() {
         sw("Hold sides for 2x", prefs.holdSpeed) { prefs.holdSpeed = it }
         sw("Tap sides for next/prev", prefs.tapSide) { prefs.tapSide = it }
         sw("Swipe down to refresh", prefs.swipeRefresh) { prefs.swipeRefresh = it }
+        sw("Hide notch (Portrait)", prefs.hideNotchPortrait) { prefs.hideNotchPortrait = it }
+        sw("Hide notch (Landscape)", prefs.hideNotchLandscape) { prefs.hideNotchLandscape = it }
         divider()
         row("Default sort", arrayOf("Date", "Name", "Size", "Duration")[prefs.sort]) { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Default sort").setSingleChoiceItems(arrayOf("Date","Name","Size","Duration"), prefs.sort) { d, i -> prefs.sort = i; prefs.folderSorts = ""; prefs.folderOrder = ""; d.dismiss(); load() }.show() }
         row("Decoder bawaan", when(prefs.defaultDecoder){"hw"->"HW";"sw"->"SW";else->"HW+"}) { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Decoder bawaan").setSingleChoiceItems(arrayOf("HW","HW+","SW"), listOf("hw","hw_plus","sw").indexOf(prefs.defaultDecoder)) { d, j -> prefs.defaultDecoder = listOf("hw","hw_plus","sw")[j]; d.dismiss() }.show() }

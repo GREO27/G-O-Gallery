@@ -44,7 +44,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     }
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
-        prefs = Prefs(this); b = ActivityPlayerBinding.inflate(layoutInflater); setContentView(b.root)
+        prefs = Prefs(this); b = ActivityPlayerBinding.inflate(layoutInflater); setContentView(b.root); androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false); applyCutoutMode(resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         paths = intent.getStringArrayListExtra("paths") ?: listOfNotNull(intent.data?.path)
         index = intent.getIntExtra("index", 0).coerceIn(0, (paths.size - 1).coerceAtLeast(0))
@@ -137,6 +137,15 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
                 }
                 b.btnHide.alpha = if (subEnabled) 1f else 0.5f; d.dismiss()
             }.show()
+    }
+    private fun applyCutoutMode(isLandscape: Boolean) {
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            val hide = if (isLandscape) prefs.hideNotchLandscape else prefs.hideNotchPortrait
+            val mode = if (hide) WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            if (window.attributes.layoutInDisplayCutoutMode != mode) {
+                val lp = window.attributes; lp.layoutInDisplayCutoutMode = mode; window.attributes = lp
+            }
+        }
     }
     private fun isRichSub(): Boolean {
         val codec = currentSubCodec.ifEmpty { mpv?.getPropertyString("current-tracks/sub/codec") ?: "" }.lowercase()
@@ -325,8 +334,8 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     }
     private fun applyBars(c: Configuration) {
         val land = c.orientation == Configuration.ORIENTATION_LANDSCAPE; val d = resources.displayMetrics.density
-        val cutoutTop = ViewCompat.getRootWindowInsets(b.root)?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.displayCutout())?.top ?: 0
-        val topPad = if (land) (4*d).toInt() else maxOf(cutoutTop, (8*d).toInt())
+        val stableTop = ViewCompat.getRootWindowInsets(b.root)?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout())?.top ?: 0
+        val topPad = if (land) (8*d).toInt() else maxOf(stableTop, (28*d).toInt())
         b.topBar.setPadding((8*d).toInt(), topPad, (8*d).toInt(), 0)
         b.bottomBar.setPadding(((if(land)4 else 16)*d).toInt(),0,((if(land)4 else 16)*d).toInt(),((if(land)4 else 16)*d).toInt())
     }
@@ -350,7 +359,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
     }
-    override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); applyBars(c); applySubStyle(); ViewCompat.requestApplyInsets(b.root); applyImmersive() }
+    override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); applyCutoutMode(c.orientation == Configuration.ORIENTATION_LANDSCAPE); applyBars(c); applySubStyle(); ViewCompat.requestApplyInsets(b.root); applyImmersive() }
     override fun onResume() { super.onResume(); applyImmersive() }
     override fun onPause() { super.onPause(); if (!prefs.backgroundPlay) mpv?.setPropertyBoolean("pause", true) }
     override fun onDestroy() { slideshow?.let{handler.removeCallbacks(it)}; handler.removeCallbacks(progress); mpv?.removeObserver(this); mpv?.destroy(); mpv=null; super.onDestroy() }
