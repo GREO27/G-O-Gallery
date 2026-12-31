@@ -24,7 +24,7 @@ class DoomscrollActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= 28) window.attributes.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         paths = intent.getStringArrayListExtra("paths") ?: emptyList()
         val d = resources.displayMetrics.density
-        b.header.setPadding((8*d).toInt(), (28*d).toInt(), (8*d).toInt(), 0)
+        b.header.setPadding((8*d).toInt(), (8*d).toInt(), (8*d).toInt(), 0)
         b.pager.layoutManager = LinearLayoutManager(this)
         b.pager.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             override fun onCreateViewHolder(p: ViewGroup, t: Int) = object : RecyclerView.ViewHolder(View(p.context).apply {

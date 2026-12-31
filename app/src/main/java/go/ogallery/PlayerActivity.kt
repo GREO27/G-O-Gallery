@@ -27,7 +27,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     private var speed = 1f
     private var aspectMode = 0
     private var decoderMode: String? = null
-    private var externalSub: String? = null
+    private var externalSub: String? = null; private var currentSubCodec = ""
     private var fontPath: String? = null
     private var muted = false
     private var slideshow: Runnable? = null
@@ -137,27 +137,23 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
                 b.btnHide.alpha = if (subEnabled) 1f else 0.5f; d.dismiss()
             }.show()
     }
-    private fun applySubStyle(codec: String = "") {
-        val rich = codec.lowercase() in listOf("ass","ssa","ttml","xml") || externalSub?.let { File(it).extension.lowercase() in listOf("ass","ssa","ttml","xml") } == true
-        val metrics = resources.displayMetrics
-        val minSideDp = minOf(metrics.widthPixels, metrics.heightPixels) / metrics.density
-        mpv?.apply {
-            setPropertyString("sub-use-margins", "yes")
-            setPropertyString("sub-scale-by-window", "no")
-            if (rich) { setPropertyString("sub-ass-override", "no"); setPropertyString("embeddedfonts", "yes") }
-            else {
-                setPropertyString("sub-ass-override", "force")
-                setPropertyString("sub-font-size", (prefs.subSize * minSideDp / 360.0).toString())
-                setPropertyInt("sub-pos", (100 - prefs.subBottom).coerceIn(0, 100))
-                setPropertyString("sub-bold", if (prefs.subBold || prefs.subBoldSize > 0) "yes" else "no")
-                val border = if (prefs.subOutline || prefs.subOutlineSize > 0) prefs.subOutlineSize * 0.8 else 0.0
-                setPropertyString("sub-border-size", border.toString())
-                setPropertyString("sub-shadow-offset", (if (prefs.subBgSize > 0 && prefs.subBgOpacity > 0) prefs.subBgSize * 0.5 else 0.0).toString())
-                setPropertyString("sub-border-style", if (prefs.subBgOpacity > 0 || prefs.subBgSize > 0) "opaque-box" else "outline-and-shadow")
-                val alpha = (prefs.subBgOpacity * 255 / 100).toString(16).padStart(2, '0').uppercase()
-                setPropertyString("sub-back-color", "#${alpha}000000")
-                setPropertyString("sub-color", arrayOf("#FFFFFFFF","#FFFFFF00","#FF00FFFF","#FF00FF00")[prefs.subColor])
-                fontPath?.let { setPropertyString("sub-fonts-dir", File(it).parent ?: ""); setPropertyString("sub-font", File(it).nameWithoutExtension) }
+    private fun applySubStyle(codec: String = currentSubCodec) {
+        if (codec.isNotEmpty()) currentSubCodec = codec
+        val rich = currentSubCodec.lowercase() in listOf("ass","ssa","ttml","xml") || externalSub?.let { File(it).extension.lowercase() in listOf("ass","ssa","ttml","xml") } == true
+        if (rich) {
+            b.subCustom.visibility = View.GONE
+            mpv?.setPropertyString("sub-visibility", "yes")
+            mpv?.setPropertyString("sub-ass-override", "no"); mpv?.setPropertyString("embeddedfonts", "yes")
+        } else {
+            mpv?.setPropertyString("sub-visibility", "no")
+            b.subCustom.visibility = if (subOn) View.VISIBLE else View.GONE
+            b.subCustom.apply {
+                textSizeSp = prefs.subSize.toFloat(); bottomPercent = prefs.subBottom
+                bold = prefs.subBold; boldSize = prefs.subBoldSize
+                outlineSize = if (prefs.subOutline || prefs.subOutlineSize > 0) prefs.subOutlineSize else 0
+                bgSize = prefs.subBgSize; bgOpacity = prefs.subBgOpacity
+                color = intArrayOf(android.graphics.Color.WHITE, android.graphics.Color.YELLOW, android.graphics.Color.CYAN, android.graphics.Color.GREEN)[prefs.subColor]
+                fontFile = fontPath; invalidate()
             }
         }
     }
@@ -318,8 +314,8 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     }
     private fun applyBars(c: Configuration) {
         val land = c.orientation == Configuration.ORIENTATION_LANDSCAPE; val d = resources.displayMetrics.density
-        val insetTop = ViewCompat.getRootWindowInsets(b.root)?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout())?.top ?: 0
-        val topPad = if (land) (6*d).toInt() else maxOf(insetTop, (24*d).toInt()) + (4*d).toInt()
+        val cutoutTop = ViewCompat.getRootWindowInsets(b.root)?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.displayCutout())?.top ?: 0
+        val topPad = if (land) (4*d).toInt() else maxOf(cutoutTop, (8*d).toInt())
         b.topBar.setPadding((8*d).toInt(), topPad, (8*d).toInt(), 0)
         b.bottomBar.setPadding(((if(land)4 else 16)*d).toInt(),0,((if(land)4 else 16)*d).toInt(),((if(land)4 else 16)*d).toInt())
     }
@@ -352,7 +348,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     override fun eventProperty(name: String, value: Double) {}
     override fun eventProperty(name: String, value: Boolean) {}
     override fun eventProperty(name: String, value: String) {}
-    override fun event(eventId: Int) { runOnUiThread { applySubStyle(); if (mpv?.getPropertyBoolean("eof-reached") == true) when(repeatMode){2->move(1);3->{index=paths.indices.random();loadCurrent()}} } }
+    override fun event(eventId: Int) { runOnUiThread { applySubStyle(currentSubCodec); if (mpv?.getPropertyBoolean("eof-reached") == true) when(repeatMode){2->move(1);3->{index=paths.indices.random();loadCurrent()}} } }
     private fun toast(msg: String) { b.seekToast.text=msg; b.seekToast.visibility=View.VISIBLE; handler.postDelayed({b.seekToast.visibility=View.GONE},400) }
     private fun fmt(ms: Long): String { val s=ms/1000; return "%02d:%02d".format(s/60,s%60) }
 }
