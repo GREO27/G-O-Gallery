@@ -329,7 +329,7 @@ class MainActivity : AppCompatActivity() {
         divider()
         sw("Immersive view", prefs.immersive) { prefs.immersive = it }
         sw("Background play", prefs.backgroundPlay) { prefs.backgroundPlay = it }
-        sw("Hide fade effect", prefs.hideFade) { prefs.hideFade = it }
+        sw("Hide gradient (top & bottom)", prefs.hideFade) { prefs.hideFade = it }
         sw("Hold sides for 2x", prefs.holdSpeed) { prefs.holdSpeed = it }
         sw("Tap sides for next/prev", prefs.tapSide) { prefs.tapSide = it }
         sw("Swipe volume & brightness", prefs.swipeVolumeBrightness) { prefs.swipeVolumeBrightness = it }
