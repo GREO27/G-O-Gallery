@@ -14,7 +14,11 @@
         <ImageButton android:id="@+id/btnMenu" android:layout_width="48dp" android:layout_height="48dp" android:layout_margin="4dp" android:background="@drawable/circle_btn" android:padding="12dp" android:src="@drawable/ic_more" android:contentDescription="btnMenu"/>
     </LinearLayout>
     <LinearLayout android:id="@+id/bottomBar" android:orientation="vertical" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="0dp" android:paddingBottom="10dp" android:background="@drawable/scrim_bottom">
-    <SeekBar android:id="@+id/seek" android:layout_width="match_parent" android:layout_height="20dp" android:layout_marginStart="4dp" android:layout_marginEnd="4dp" android:layout_marginBottom="2dp" android:paddingStart="0dp" android:paddingEnd="0dp" android:splitTrack="false"/>
+    <LinearLayout android:orientation="horizontal" android:layout_width="match_parent" android:layout_height="wrap_content" android:weightSum="100" android:layout_marginBottom="2dp">
+    <Space android:layout_width="0dp" android:layout_height="0dp" android:layout_weight="5"/>
+    <SeekBar android:id="@+id/seek" android:layout_width="0dp" android:layout_height="20dp" android:layout_weight="90" android:paddingStart="0dp" android:paddingEnd="0dp" android:splitTrack="false"/>
+    <Space android:layout_width="0dp" android:layout_height="0dp" android:layout_weight="5"/>
+</LinearLayout>
     <LinearLayout android:id="@+id/controlsRow" android:orientation="horizontal" android:gravity="center" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="0dp">
         <TextView android:id="@+id/time" android:text="00:00" android:textColor="#FFFFFF" android:background="@drawable/time_pill" android:gravity="center" android:paddingStart="12dp" android:paddingEnd="12dp" android:layout_margin="4dp" android:layout_width="wrap_content" android:layout_height="48dp"/>
         <ImageButton android:id="@+id/btnInfo" android:layout_width="48dp" android:layout_height="48dp" android:layout_margin="4dp" android:background="@drawable/circle_btn" android:padding="12dp" android:src="@drawable/ic_repeat" android:contentDescription="btnInfo"/>
