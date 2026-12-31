@@ -146,7 +146,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             mpv?.setPropertyString("sub-ass-override", "no"); mpv?.setPropertyString("embeddedfonts", "yes")
         } else {
             mpv?.setPropertyString("sub-visibility", "no")
-            b.subCustom.visibility = if (subOn) View.VISIBLE else View.GONE
+            b.subCustom.visibility = if (subEnabled) View.VISIBLE else View.GONE
             b.subCustom.apply {
                 textSizeSp = prefs.subSize.toFloat(); bottomPercent = prefs.subBottom
                 bold = prefs.subBold; boldSize = prefs.subBoldSize
