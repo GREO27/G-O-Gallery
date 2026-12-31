@@ -12,6 +12,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.*
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import dev.jdtech.mpv.MPVLib
+import dev.jdtech.mpv.MPVLib.MpvFormat
 import go.ogallery.databinding.ActivityPlayerBinding
 import java.io.File
 class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
@@ -74,7 +75,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             setOptionString("hr-seek", "no"); setOptionString("hr-seek-framedrop", "yes")
             setOptionString("vd-lavc-fast", "yes"); setOptionString("sub-use-margins", "yes")
             setOptionString("sub-scale-by-window", "no")
-            init(); addObserver(this@PlayerActivity)
+            init(); addObserver(this@PlayerActivity); observeProperty("sub-text", MpvFormat.MPV_FORMAT_STRING)
         }
         b.mpvSurface.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(h: SurfaceHolder) { mpv?.attachSurface(h.surface); loadCurrent() }
@@ -108,7 +109,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     private fun toggleSub() {
         subEnabled = !subEnabled; b.btnHide.alpha = if (subEnabled) 1f else 0.5f
         mpv?.setPropertyString("sid", if (subEnabled) lastSid.toString() else "no")
-        toast(if (subEnabled) "Subtitle on" else "Subtitle off")
+        applySubStyle(currentSubCodec); toast(if (subEnabled) "Subtitle on" else "Subtitle off")
     }
     private fun showSubtitleMenu() {
         MaterialAlertDialogBuilder(this).setTitle("Subtitle")
@@ -140,12 +141,17 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     private fun applySubStyle(codec: String = currentSubCodec) {
         if (codec.isNotEmpty()) currentSubCodec = codec
         val rich = currentSubCodec.lowercase() in listOf("ass","ssa","ttml","xml") || externalSub?.let { File(it).extension.lowercase() in listOf("ass","ssa","ttml","xml") } == true
+        if (!subEnabled) { b.subCustom.text = ""; b.subCustom.invalidate(); b.subCustom.visibility = View.GONE; return }
         if (rich) {
             b.subCustom.visibility = View.GONE
             mpv?.setPropertyString("sub-visibility", "yes")
             mpv?.setPropertyString("sub-ass-override", "no"); mpv?.setPropertyString("embeddedfonts", "yes")
+            mpv?.setPropertyString("sub-color", "#FFFFFFFF"); mpv?.setPropertyString("sub-border-color", "#FF000000")
         } else {
-            mpv?.setPropertyString("sub-visibility", "no")
+            mpv?.setPropertyString("sub-visibility", "yes")
+            mpv?.setPropertyString("sub-color", "#00000000"); mpv?.setPropertyString("sub-border-color", "#00000000")
+            mpv?.setPropertyString("sub-shadow-color", "#00000000"); mpv?.setPropertyString("sub-back-color", "#00000000")
+            mpv?.setPropertyString("sub-border-size", "0"); mpv?.setPropertyString("sub-shadow-offset", "0")
             b.subCustom.visibility = if (subEnabled) View.VISIBLE else View.GONE
             b.subCustom.apply {
                 textSizeSp = prefs.subSize.toFloat(); bottomPercent = prefs.subBottom
@@ -347,8 +353,10 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     override fun eventProperty(name: String, value: Long) {}
     override fun eventProperty(name: String, value: Double) {}
     override fun eventProperty(name: String, value: Boolean) {}
-    override fun eventProperty(name: String, value: String) {}
-    override fun event(eventId: Int) { runOnUiThread { applySubStyle(currentSubCodec); if (mpv?.getPropertyBoolean("eof-reached") == true) when(repeatMode){2->move(1);3->{index=paths.indices.random();loadCurrent()}} } }
+    override fun eventProperty(name: String, value: String) {
+        if (name == "sub-text") runOnUiThread { b.subCustom.text = value; b.subCustom.invalidate() }
+    }
+    override fun event(eventId: Int) { runOnUiThread { if (mpv?.getPropertyBoolean("eof-reached") == true) when(repeatMode){2->move(1);3->{index=paths.indices.random();loadCurrent()}} } }
     private fun toast(msg: String) { b.seekToast.text=msg; b.seekToast.visibility=View.VISIBLE; handler.postDelayed({b.seekToast.visibility=View.GONE},400) }
     private fun fmt(ms: Long): String { val s=ms/1000; return "%02d:%02d".format(s/60,s%60) }
 }

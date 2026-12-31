@@ -1,23 +1,28 @@
 package go.ogallery
+import android.graphics.SurfaceTexture
 import android.os.*
 import android.view.*
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.*
 import dev.jdtech.mpv.MPVLib
 import go.ogallery.databinding.ActivityDoomscrollBinding
+import go.ogallery.databinding.ItemDoomscrollVideoBinding
 import java.io.File
 class DoomscrollActivity : AppCompatActivity() {
     private lateinit var b: ActivityDoomscrollBinding
-    private var mpv: MPVLib? = null
     private var paths: List<String> = emptyList()
     private var current = 0
     private var muted = false
+    private val pool = mutableMapOf<Int, MPVLib>()
+    private val surfaces = mutableMapOf<Int, Surface>()
     private val handler = Handler(Looper.getMainLooper())
     private val progress = object : Runnable { override fun run() {
+        val mpv = pool[current]
         val pos = mpv?.getPropertyDouble("time-pos") ?: 0.0; val dur = mpv?.getPropertyDouble("duration") ?: 0.0
         if (dur > 0) b.seek.progress = (pos * 1000 / dur).toInt()
         b.time.text = fmt(pos) + " / " + fmt(dur); handler.postDelayed(this, 500)
     } }
+    inner class Holder(val vb: ItemDoomscrollVideoBinding) : RecyclerView.ViewHolder(vb.root)
     override fun onCreate(s: Bundle?) {
         super.onCreate(s); b = ActivityDoomscrollBinding.inflate(layoutInflater); setContentView(b.root)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -26,60 +31,102 @@ class DoomscrollActivity : AppCompatActivity() {
         val d = resources.displayMetrics.density
         b.header.setPadding((8*d).toInt(), (8*d).toInt(), (8*d).toInt(), 0)
         b.pager.layoutManager = LinearLayoutManager(this)
-        b.pager.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-            override fun onCreateViewHolder(p: ViewGroup, t: Int) = object : RecyclerView.ViewHolder(View(p.context).apply {
-                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, p.height)
-            }) {}
+        b.pager.adapter = object : RecyclerView.Adapter<Holder>() {
+            override fun onCreateViewHolder(p: ViewGroup, t: Int): Holder {
+                val vb = ItemDoomscrollVideoBinding.inflate(layoutInflater, p, false)
+                vb.root.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, p.height)
+                return Holder(vb)
+            }
             override fun getItemCount() = paths.size
-            override fun onBindViewHolder(h: RecyclerView.ViewHolder, i: Int) {}
+            override fun onBindViewHolder(h: Holder, i: Int) {
+                h.vb.texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                    override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, ht: Int) {
+                        val surface = Surface(st); surfaces[i] = surface
+                        playerFor(i).attachSurface(surface)
+                        playerFor(i).setPropertyString("android-surface-size", "${w}x$ht")
+                        load(i, i == current)
+                    }
+                    override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, ht: Int) {
+                        pool[i]?.setPropertyString("android-surface-size", "${w}x$ht")
+                    }
+                    override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                        pool[i]?.detachSurface(); surfaces.remove(i)?.release(); return true
+                    }
+                    override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+                }
+                if (h.vb.texture.isAvailable) {
+                    val surface = Surface(h.vb.texture.surfaceTexture); surfaces[i] = surface
+                    playerFor(i).attachSurface(surface); load(i, i == current)
+                }
+            }
+            override fun onViewRecycled(h: Holder) {
+                val i = h.bindingAdapterPosition
+                if (i >= 0) { pool[i]?.setPropertyBoolean("pause", true); pool[i]?.detachSurface() }
+            }
         }
         val snap = PagerSnapHelper(); snap.attachToRecyclerView(b.pager)
         b.pager.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
-                val v = snap.findSnapView(rv.layoutManager) ?: return
-                val pos = rv.getChildAdapterPosition(v)
-                if (pos >= 0 && pos != current) { current = pos; loadCurrent() }
+                val lm = rv.layoutManager as LinearLayoutManager
+                for (pos in lm.findFirstVisibleItemPosition()..lm.findLastVisibleItemPosition()) {
+                    val child = lm.findViewByPosition(pos) ?: continue
+                    val visible = minOf(child.bottom, rv.height) - maxOf(child.top, 0)
+                    if (visible > 0.55f * rv.height && pos != current) activate(pos)
+                }
             }
         })
         b.btnBack.setOnClickListener { finish() }
         b.btnPlayPause.setOnClickListener {
-            val paused = mpv?.getPropertyBoolean("pause") ?: false
+            val mpv = pool[current]; val paused = mpv?.getPropertyBoolean("pause") ?: false
             mpv?.setPropertyBoolean("pause", !paused)
             b.btnPlayPause.setImageResource(if (paused) R.drawable.ic_pause else R.drawable.ic_play)
         }
         b.btnPrevVideo.setOnClickListener { go(current - 1) }
         b.btnNextVideo.setOnClickListener { go(current + 1) }
-        b.btnMute.setOnClickListener { muted = !muted; mpv?.setPropertyString("mute", if (muted) "yes" else "no"); mpv?.setPropertyDouble("volume", 100.0) }
+        b.btnMute.setOnClickListener {
+            muted = !muted
+            pool.values.forEach { it.setPropertyString("mute", if (muted) "yes" else "no"); it.setPropertyDouble("volume", 100.0) }
+        }
         b.seek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: android.widget.SeekBar?, p: Int, fromUser: Boolean) {
-                if (fromUser) { val dur = mpv?.getPropertyDouble("duration") ?: 0.0; mpv?.setPropertyDouble("time-pos", dur * p / 1000) }
+                if (fromUser) { val dur = pool[current]?.getPropertyDouble("duration") ?: 0.0; pool[current]?.setPropertyDouble("time-pos", dur * p / 1000) }
             }
             override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
             override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
         })
-        mpv = MPVLib.create(this)
-        mpv?.apply {
-            setOptionString("ao","audiotrack,opensles"); setOptionString("vo","gpu"); setOptionString("gpu-context","android")
-            setOptionString("hwdec","mediacodec-copy"); setOptionString("loop-file","inf")
-            setOptionString("sid","no"); init()
-        }
-        b.mpvSurface.holder.addCallback(object : SurfaceHolder.Callback {
-            override fun surfaceCreated(h: SurfaceHolder) { mpv?.attachSurface(h.surface); loadCurrent() }
-            override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, ht: Int) { mpv?.setPropertyString("android-surface-size","${w}x$ht") }
-            override fun surfaceDestroyed(h: SurfaceHolder) { mpv?.detachSurface() }
-        })
+        if (paths.isNotEmpty()) b.title.text = File(paths[0]).nameWithoutExtension
         handler.post(progress)
     }
-    private fun go(pos: Int) { if (pos in paths.indices) { current = pos; b.pager.smoothScrollToPosition(pos); loadCurrent() } }
-    private fun loadCurrent() {
-        if (paths.isEmpty()) return
-        b.title.text = File(paths[current]).nameWithoutExtension
-        mpv?.command(arrayOf("loadfile", paths[current], "replace"))
-        if (b.mpvSurface.height > 0) { b.mpvSurface.translationY = b.mpvSurface.height.toFloat(); b.mpvSurface.animate().translationY(0f).setDuration(220).start() }
-        mpv?.setPropertyString("mute", if (muted) "yes" else "no"); mpv?.setPropertyDouble("volume", 100.0); mpv?.setPropertyBoolean("pause", false)
-        b.btnPlayPause.setImageResource(R.drawable.ic_pause)
+    private fun playerFor(i: Int): MPVLib = pool.getOrPut(i) {
+        MPVLib.create(this).apply {
+            setOptionString("ao","audiotrack,opensles"); setOptionString("vo","gpu"); setOptionString("gpu-context","android")
+            setOptionString("hwdec","mediacodec-copy"); setOptionString("loop-file","inf")
+            setOptionString("keep-open","yes"); setOptionString("sid","no"); init()
+        }
     }
+    private fun load(i: Int, play: Boolean) {
+        val mpv = playerFor(i)
+        mpv.command(arrayOf("loadfile", paths[i], "replace"))
+        mpv.setPropertyString("mute", if (muted) "yes" else "no"); mpv.setPropertyDouble("volume", 100.0)
+        mpv.setPropertyBoolean("pause", !play)
+    }
+    private fun activate(pos: Int) {
+        pool[current]?.setPropertyBoolean("pause", true)
+        current = pos
+        b.title.text = File(paths[current]).nameWithoutExtension
+        val mpv = playerFor(current)
+        mpv.setPropertyString("mute", if (muted) "yes" else "no"); mpv.setPropertyDouble("volume", 100.0)
+        mpv.setPropertyBoolean("pause", false)
+        b.btnPlayPause.setImageResource(R.drawable.ic_pause)
+        pool.keys.filter { kotlin.math.abs(it - current) > 1 }.forEach { pool.remove(it)?.destroy() }
+    }
+    private fun go(pos: Int) { if (pos in paths.indices) b.pager.smoothScrollToPosition(pos) }
     private fun fmt(sec: Double): String { val s = sec.toLong(); return "%02d:%02d".format(s/60,s%60) }
-    override fun onPause() { super.onPause(); mpv?.setPropertyBoolean("pause", true) }
-    override fun onDestroy() { handler.removeCallbacks(progress); mpv?.destroy(); mpv = null; super.onDestroy() }
+    override fun onPause() { super.onPause(); pool.values.forEach { it.setPropertyBoolean("pause", true) } }
+    override fun onDestroy() {
+        handler.removeCallbacks(progress)
+        pool.values.forEach { it.destroy() }; pool.clear()
+        surfaces.values.forEach { it.release() }; surfaces.clear()
+        super.onDestroy()
+    }
 }
