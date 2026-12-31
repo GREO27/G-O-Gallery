@@ -135,7 +135,9 @@ class DoomscrollActivity : AppCompatActivity() {
             window.attributes = lp
         }
         WindowInsetsControllerCompat(window, window.decorView).apply {
-            isAppearanceLightStatusBars = false; isAppearanceLightNavigationBars = false
+            val isDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+            val land = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            isAppearanceLightStatusBars = if (land) false else !isDark; isAppearanceLightNavigationBars = if (land) false else !isDark
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
                 hide(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())

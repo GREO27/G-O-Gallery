@@ -219,7 +219,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     }
     private fun showMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
-        listOf("Rename","Speed","Aspect ratio","Change orientation","Slideshow","Decoder: ${decoderLabel()} (aktif: ${mpv?.getPropertyString("hwdec-current") ?: hwdec()})").forEach { menu.menu.add(it) }
+        listOf("Change orientation","Aspect ratio","Slideshow","Speed","Decoder: ${decoderLabel()} (aktif: ${mpv?.getPropertyString("hwdec-current") ?: hwdec()})").forEach { menu.menu.add(it) }
         menu.setOnMenuItemClickListener {
             when (it.title.toString().substringBefore(':')) {
                 "Rename" -> rename(); "Speed" -> speedPicker(); "Aspect ratio" -> aspectPicker()
