@@ -98,7 +98,7 @@ class DoomscrollActivity : AppCompatActivity() {
         handler.post(progress)
     }
     private fun playerFor(i: Int): MPVLib = pool.getOrPut(i) {
-        MPVLib.create(this).apply {
+        MPVLib.create(this)!!.apply {
             setOptionString("ao","audiotrack,opensles"); setOptionString("vo","gpu"); setOptionString("gpu-context","android")
             setOptionString("hwdec","mediacodec-copy"); setOptionString("loop-file","inf")
             setOptionString("keep-open","yes"); setOptionString("sid","no"); init()
