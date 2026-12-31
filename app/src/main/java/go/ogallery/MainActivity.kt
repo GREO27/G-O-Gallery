@@ -332,7 +332,6 @@ class MainActivity : AppCompatActivity() {
         sw("Hide fade effect", prefs.hideFade) { prefs.hideFade = it }
         sw("Hold sides for 2x", prefs.holdSpeed) { prefs.holdSpeed = it }
         sw("Tap sides for next/prev", prefs.tapSide) { prefs.tapSide = it }
-        sw("Swap progress bar & controls", prefs.swapControlsAndSeek) { prefs.swapControlsAndSeek = it }
         sw("Swipe volume & brightness", prefs.swipeVolumeBrightness) { prefs.swipeVolumeBrightness = it }
         divider()
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Settings").setView(ScrollView(this).apply { addView(layout) }).setPositiveButton("Oke", null).show()

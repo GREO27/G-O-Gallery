@@ -20,6 +20,7 @@ class DoomscrollActivity : AppCompatActivity() {
     private var savedPortraitTopInset = 0
     private val pool = mutableMapOf<Int, MPVLib>()
     private val surfaces = mutableMapOf<Int, Surface>()
+    private val slotLock = Any()
     private val mpvExec = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val durations = mutableMapOf<Int, Double>()
     private val loadedPaths = mutableMapOf<Int, String>()
@@ -172,20 +173,22 @@ class DoomscrollActivity : AppCompatActivity() {
             setOptionString("keep-open","yes"); setOptionString("sid","no"); init()
         }
     }
-    private fun load(i: Int, play: Boolean) {
+    private fun load(i: Int, play: Boolean) = synchronized(slotLock) { loadLocked(i, play) }
+    private fun loadLocked(i: Int, play: Boolean) {
         val mpv = playerFor(i)
 
         if (loadedPaths[i % 3] != paths[i]) { mpv.command(arrayOf("loadfile", paths[i], "replace")); loadedPaths[i % 3] = paths[i] }
         mpv.setPropertyString("mute", if (muted) "yes" else "no"); mpv.setPropertyDouble("volume", 100.0)
         mpv.setPropertyBoolean("pause", !play)
     }
-    private fun activate(pos: Int) {
+    private fun activate(pos: Int) = synchronized(slotLock) { activateLocked(pos) }
+    private fun activateLocked(pos: Int) {
         pool[current % 3]?.setPropertyBoolean("pause", true); pool[current % 3]?.setPropertyString("mute", "yes"); val old = pool[current % 3]; handler.postDelayed({ mpvExec.execute { old?.command(arrayOf("seek", "0", "absolute+keyframes")) } }, 250)
         current = pos
         b.title.text = File(paths[current]).nameWithoutExtension
         val mpv = playerFor(current)
         mpv.setPropertyString("mute", if (muted) "yes" else "no"); mpv.setPropertyDouble("volume", 100.0)
-        mpv.setPropertyBoolean("pause", false); b.seek.progress = 0; b.time.text = "00:00 / " + fmt(durations[current] ?: 0.0)
+        mpv.setPropertyBoolean("pause", false); handler.postDelayed({ mpvExec.execute { if ((mpv.getPropertyDouble("time-pos") ?: 0.0) > 0) mpv.command(arrayOf("seek","0","relative+exact")) } }, 120); b.seek.progress = 0; b.time.text = "00:00 / " + fmt(durations[current] ?: 0.0)
         b.btnPlayPause.setImageResource(R.drawable.ic_pause)
         
     }

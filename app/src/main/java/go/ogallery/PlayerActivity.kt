@@ -28,6 +28,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     private var sleepLabel = ""
     private var sleepEndOfVideo = false
     private val sleepRunnable = Runnable { mpv?.setPropertyBoolean("pause", true); toast("Sleep timer finished"); sleepLabel = ""; sleepEndOfVideo = false }
+    private var eofGuard = false
     private val shuffleQueue = mutableListOf<Int>()
     private var speed = 1f
     private var aspectMode = 0
@@ -82,7 +83,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             setOptionString("hr-seek", "no"); setOptionString("hr-seek-framedrop", "yes")
             setOptionString("vd-lavc-fast", "yes"); setOptionString("sub-use-margins", "yes")
             setOptionString("sub-scale-by-window", "no")
-            init(); addObserver(this@PlayerActivity); observeProperty("sub-text", MpvFormat.MPV_FORMAT_STRING)
+            init(); addObserver(this@PlayerActivity); observeProperty("sub-text", MpvFormat.MPV_FORMAT_STRING); observeProperty("eof-reached", MpvFormat.MPV_FORMAT_FLAG)
         }
         b.mpvSurface.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(h: SurfaceHolder) { mpv?.attachSurface(h.surface); loadCurrent() }
@@ -91,7 +92,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         })
     }
     private fun hwdec() = when (decoderMode ?: prefs.defaultDecoder) { "hw" -> "mediacodec"; "sw" -> "no"; else -> "mediacodec-copy" }
-    private fun loadCurrent() {
+    private fun loadCurrent() { eofGuard = false;
         if (paths.isEmpty()) return
         val path = paths[index]; b.title.text = File(path).name
         mpv?.setPropertyString("hwdec", hwdec())
@@ -218,11 +219,11 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
                     handler.removeCallbacksAndMessages(null); handler.post(progress)
                     if (holding) { holding = false; mpv?.setPropertyDouble("speed", speed.toDouble()); toast("${speed}x"); return@setOnTouchListener true }
                     val now = System.currentTimeMillis(); val quick = now - downTime < 300
-                    if (quick && prefs.tapSide && e.x < v.width * 0.05f) move(-1)
-                    else if (quick && prefs.tapSide && e.x > v.width * 0.95f) move(1)
+                    if (quick && prefs.tapSide && e.x < v.width * 0.10f) move(-1)
+                    else if (quick && prefs.tapSide && e.x > v.width * 0.90f) move(1)
                     else if (quick && now - lastTap < 350) {
-                        if (e.x in v.width * 0.05f..v.width * 0.20f) { mpv?.command(arrayOf("seek", (-prefs.tapSeconds).toString(), "relative")); toast("-${prefs.tapSeconds}s") }
-                        else if (e.x in v.width * 0.80f..v.width * 0.95f) { mpv?.command(arrayOf("seek", prefs.tapSeconds.toString(), "relative")); toast("+${prefs.tapSeconds}s") }
+                        if (e.x in v.width * 0.10f..v.width * 0.25f) { mpv?.command(arrayOf("seek", (-prefs.tapSeconds).toString(), "relative")); toast("-${prefs.tapSeconds}s") }
+                        else if (e.x in v.width * 0.75f..v.width * 0.90f) { mpv?.command(arrayOf("seek", prefs.tapSeconds.toString(), "relative")); toast("+${prefs.tapSeconds}s") }
                         else toggleBars()
                         lastTap = 0
                     } else if (quick) { lastTap = now; handler.postDelayed({ if (lastTap == now) toggleBars() }, 360) }
@@ -370,13 +371,6 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         b.topBar.setPadding((8*d).toInt(), topPad, (8*d).toInt(), 0)
         b.bottomBar.setPadding(((if(land)4 else 16)*d).toInt(),0,((if(land)4 else 16)*d).toInt(),((if(land)4 else 16)*d).toInt())
     }
-    private fun applySwapControls() {
-        val seek = b.seekRow; val controls = b.controlsRow
-        b.bottomBar.removeView(seek); b.bottomBar.removeView(controls)
-        if (prefs.swapControlsAndSeek) { b.bottomBar.addView(controls); b.bottomBar.addView(seek) }
-        else { b.bottomBar.addView(seek); b.bottomBar.addView(controls) }
-        b.bottomBar.requestLayout()
-    }
     private fun setupInsets() {
         ViewCompat.setOnApplyWindowInsetsListener(b.bottomBar) { v, insets ->
             val nav = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout())
@@ -414,7 +408,14 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     override fun eventProperty(name: String) {}
     override fun eventProperty(name: String, value: Long) {}
     override fun eventProperty(name: String, value: Double) {}
-    override fun eventProperty(name: String, value: Boolean) {}
+    override fun eventProperty(name: String, value: Boolean) {
+        if (name == "eof-reached" && value && !eofGuard) { eofGuard = true; runOnUiThread { onVideoEnded() } }
+        if (name == "eof-reached" && !value) eofGuard = false
+    }
+    private fun onVideoEnded() {
+        if (sleepEndOfVideo) { sleepRunnable.run(); return }
+        when (repeatMode) { 2, 3 -> move(1) }
+    }
     override fun eventProperty(name: String, value: String) {
         if (name == "sub-text") runOnUiThread {
             if (!subEnabled || isRichSub()) {
