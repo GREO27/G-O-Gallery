@@ -36,7 +36,7 @@ class DoomscrollActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= 28) window.attributes.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         paths = intent.getStringArrayListExtra("paths") ?: emptyList()
         val d = resources.displayMetrics.density
-        b.header.setPadding((8*d).toInt(), (8*d).toInt(), (8*d).toInt(), 0)
+        b.header.setPadding((8*d).toInt(), (28*d).toInt(), (8*d).toInt(), 0)
         b.pager.layoutManager = object : LinearLayoutManager(this) {
             override fun calculateExtraLayoutSpace(state: RecyclerView.State, extraLayoutSpace: IntArray) {
                 val h = if (b.pager.height > 0) b.pager.height else resources.displayMetrics.heightPixels
@@ -86,7 +86,7 @@ class DoomscrollActivity : AppCompatActivity() {
             override fun onScrollStateChanged(rv: RecyclerView, newState: Int) {
                 if (newState == RecyclerView.SCROLL_STATE_IDLE) handler.postDelayed({
                     pool.keys.filter { kotlin.math.abs(it - current) > 1 }.forEach { pool.remove(it)?.destroy(); loadedPaths.remove(it) }
-                }, 300)
+                }, 400)
             }
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
                 val lm = rv.layoutManager as LinearLayoutManager
@@ -133,6 +133,11 @@ class DoomscrollActivity : AppCompatActivity() {
             setOptionString("hwdec","mediacodec"); setOptionString("loop-file","inf")
             setOptionString("vd-lavc-fast","yes"); setOptionString("cache","no"); setOptionString("demuxer-readahead-secs","1")
             setOptionString("hr-seek","no"); setOptionString("hr-seek-framedrop","yes")
+            setOptionString("demuxer-lavf-probesize","65536"); setOptionString("demuxer-lavf-analyzeduration","0.5")
+            setOptionString("audio-buffer","0.1"); setOptionString("video-sync","audio")
+            setOptionString("scale","bilinear"); setOptionString("dscale","bilinear"); setOptionString("cscale","bilinear")
+            setOptionString("correct-downscaling","no"); setOptionString("linear-downscaling","no")
+            setOptionString("sigmoid-upscaling","no"); setOptionString("deband","no"); setOptionString("interpolation","no")
             setOptionString("keep-open","yes"); setOptionString("sid","no"); init()
         }
     }
@@ -143,7 +148,7 @@ class DoomscrollActivity : AppCompatActivity() {
         mpv.setPropertyBoolean("pause", !play)
     }
     private fun activate(pos: Int) {
-        pool[current]?.setPropertyBoolean("pause", true)
+        pool[current]?.setPropertyBoolean("pause", true); pool[current]?.setPropertyString("mute", "yes")
         current = pos
         b.title.text = File(paths[current]).nameWithoutExtension
         val mpv = playerFor(current)
