@@ -461,12 +461,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun bindBadges(v: Video, q: TextView) {
-        if (cachedQ != null) { q.text = cachedQ; q.visibility = if (cachedQ.isEmpty()) View.GONE else View.VISIBLE }
+        q.visibility = View.GONE
+        val cachedQ = qualityCache[v.path]
+        if (cachedQ != null) { q.text = cachedQ; q.visibility = if (cachedQ.isEmpty()) View.GONE else View.VISIBLE; return }
+        pool.execute {
             var quality = ""
             try { val r = android.media.MediaMetadataRetriever(); r.setDataSource(v.path)
                 val h = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
                 quality = when { h >= 2000 -> "4K"; h >= 1000 -> "1080p"; h >= 700 -> "720p"; h >= 460 -> "480p"; h > 0 -> h.toString() + "p"; else -> "" }
                 r.release() } catch (_: Exception) {}
+            qualityCache[v.path] = quality
+            runOnUiThread { q.text = quality; q.visibility = if (quality.isEmpty()) View.GONE else View.VISIBLE }
         }
     }
     private fun longPressVideo(v: Video) {
