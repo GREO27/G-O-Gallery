@@ -7,6 +7,9 @@ import androidx.recyclerview.widget.*
 import dev.jdtech.mpv.MPVLib
 import go.ogallery.databinding.ActivityDoomscrollBinding
 import go.ogallery.databinding.ItemDoomscrollVideoBinding
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import java.io.File
 class DoomscrollActivity : AppCompatActivity() {
     private lateinit var b: ActivityDoomscrollBinding
@@ -16,6 +19,7 @@ class DoomscrollActivity : AppCompatActivity() {
     private val pool = mutableMapOf<Int, MPVLib>()
     private val surfaces = mutableMapOf<Int, Surface>()
     private val loadedPaths = mutableMapOf<Int, String>()
+    private val textures = mutableMapOf<Int, SurfaceTexture>()
     private val handler = Handler(Looper.getMainLooper())
     private val progress = object : Runnable { override fun run() {
         val mpv = pool[current]
@@ -27,11 +31,18 @@ class DoomscrollActivity : AppCompatActivity() {
     override fun onCreate(s: Bundle?) {
         super.onCreate(s); b = ActivityDoomscrollBinding.inflate(layoutInflater); setContentView(b.root)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        immersive()
         if (Build.VERSION.SDK_INT >= 28) window.attributes.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         paths = intent.getStringArrayListExtra("paths") ?: emptyList()
         val d = resources.displayMetrics.density
         b.header.setPadding((8*d).toInt(), (8*d).toInt(), (8*d).toInt(), 0)
-        b.pager.layoutManager = LinearLayoutManager(this); b.pager.setItemViewCacheSize(2)
+        b.pager.layoutManager = object : LinearLayoutManager(this) {
+            override fun calculateExtraLayoutSpace(state: RecyclerView.State, extraLayoutSpace: IntArray) {
+                val h = if (b.pager.height > 0) b.pager.height else resources.displayMetrics.heightPixels
+                extraLayoutSpace[0] = h; extraLayoutSpace[1] = h
+            }
+        }; b.pager.setItemViewCacheSize(3)
         b.pager.adapter = object : RecyclerView.Adapter<Holder>() {
             override fun onCreateViewHolder(p: ViewGroup, t: Int): Holder {
                 val vb = ItemDoomscrollVideoBinding.inflate(layoutInflater, p, false)
@@ -42,16 +53,21 @@ class DoomscrollActivity : AppCompatActivity() {
             override fun onBindViewHolder(h: Holder, i: Int) {
                 h.vb.texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                     override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, ht: Int) {
-                        val surface = Surface(st); surfaces[i] = surface
+                        if (textures[i] != st) { pool[i]?.detachSurface(); surfaces.remove(i)?.release() }
+                        val surface = if (textures[i] == st && surfaces[i]?.isValid == true) surfaces[i]!! else Surface(st)
+                        textures[i] = st; surfaces[i] = surface
                         playerFor(i).attachSurface(surface)
                         playerFor(i).setPropertyString("android-surface-size", "${w}x$ht")
+                        val wasLoaded = loadedPaths[i] == paths[i]
                         load(i, i == current)
+                        if (wasLoaded) playerFor(i).command(arrayOf("seek", "0", "relative+exact"))
                     }
                     override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, ht: Int) {
                         pool[i]?.setPropertyString("android-surface-size", "${w}x$ht")
                     }
                     override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-                        pool[i]?.detachSurface(); surfaces.remove(i)?.release(); return true
+                        pool[i]?.setPropertyBoolean("pause", true); pool[i]?.detachSurface()
+                        surfaces.remove(i)?.release(); textures.remove(i); return true
                     }
                     override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
                 }
@@ -103,10 +119,18 @@ class DoomscrollActivity : AppCompatActivity() {
         if (paths.isNotEmpty()) b.title.text = File(paths[0]).nameWithoutExtension
         handler.post(progress)
     }
+    private fun immersive() {
+        WindowInsetsControllerCompat(window, b.root).apply {
+            hide(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+    override fun onResume() { super.onResume(); immersive(); handler.post(progress) }
+    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) immersive() }
     private fun playerFor(i: Int): MPVLib = pool.getOrPut(i) {
         MPVLib.create(this)!!.apply {
             setOptionString("ao","audiotrack,opensles"); setOptionString("vo","gpu"); setOptionString("gpu-context","android")
-            setOptionString("hwdec","mediacodec,mediacodec-copy,auto"); setOptionString("loop-file","inf")
+            setOptionString("hwdec","mediacodec"); setOptionString("loop-file","inf")
             setOptionString("vd-lavc-fast","yes"); setOptionString("cache","no"); setOptionString("demuxer-readahead-secs","1")
             setOptionString("hr-seek","no"); setOptionString("hr-seek-framedrop","yes")
             setOptionString("keep-open","yes"); setOptionString("sid","no"); init()
@@ -130,10 +154,10 @@ class DoomscrollActivity : AppCompatActivity() {
     }
     private fun go(pos: Int) { if (pos in paths.indices) b.pager.smoothScrollToPosition(pos) }
     private fun fmt(sec: Double): String { val s = sec.toLong(); return "%02d:%02d".format(s/60,s%60) }
-    override fun onPause() { super.onPause(); pool.values.forEach { it.setPropertyBoolean("pause", true) } }
+    override fun onPause() { super.onPause(); handler.removeCallbacks(progress); pool.values.forEach { it.setPropertyBoolean("pause", true) } }
     override fun onDestroy() {
         handler.removeCallbacks(progress)
-        pool.values.forEach { it.destroy() }; pool.clear()
+        pool.values.forEach { it.detachSurface(); it.destroy() }; pool.clear(); loadedPaths.clear(); textures.clear()
         surfaces.values.forEach { it.release() }; surfaces.clear()
         super.onDestroy()
     }
