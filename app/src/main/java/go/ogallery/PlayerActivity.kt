@@ -393,7 +393,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         if (!land && savedPortraitTopInset == 0 && stableTop > 0) savedPortraitTopInset = stableTop
         val topPad = if (land) (8*d).toInt() else (if (savedPortraitTopInset > 0) savedPortraitTopInset else (24*d).toInt()) + (12*d).toInt()
         b.topBar.setPadding((8*d).toInt(), topPad, (8*d).toInt(), 0)
-        b.bottomBar.setPadding(((if(land)4 else 16)*d).toInt(),0,((if(land)4 else 16)*d).toInt(),((if(land)4 else 16)*d).toInt())
+        val bottomPad = (if (land) 4 else 16) * d; b.bottomBar.setPadding((8 * d).toInt(), 0, (8 * d).toInt(), bottomPad.toInt())
     }
     private fun setupInsets() {
         ViewCompat.setOnApplyWindowInsetsListener(b.root) { _, insets ->
