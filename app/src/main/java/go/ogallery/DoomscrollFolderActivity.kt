@@ -47,6 +47,8 @@ class DoomscrollFolderActivity : AppCompatActivity() {
         super.onCreate(s)
         b = ActivityMainBinding.inflate(layoutInflater)
         setContentView(b.root)
+        val isDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        androidx.core.view.WindowInsetsControllerCompat(window, window.decorView).apply { isAppearanceLightStatusBars = !isDark; isAppearanceLightNavigationBars = !isDark }
         prefs = Prefs(this)
         b.btnShorts.visibility = View.GONE
         b.btnAll.visibility = View.GONE

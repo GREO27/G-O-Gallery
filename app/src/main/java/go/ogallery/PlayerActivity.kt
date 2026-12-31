@@ -25,6 +25,10 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     private var subEnabled = false
     private var lastSid = 1
     private var repeatMode = 0
+    private var sleepLabel = ""
+    private var sleepEndOfVideo = false
+    private val sleepRunnable = Runnable { mpv?.setPropertyBoolean("pause", true); toast("Sleep timer finished"); sleepLabel = ""; sleepEndOfVideo = false }
+    private val shuffleQueue = mutableListOf<Int>()
     private var speed = 1f
     private var aspectMode = 0
     private var decoderMode: String? = null
@@ -49,6 +53,8 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         paths = intent.getStringArrayListExtra("paths") ?: listOfNotNull(intent.data?.path)
         index = intent.getIntExtra("index", 0).coerceIn(0, (paths.size - 1).coerceAtLeast(0))
+        val sameFolder = paths.getOrNull(index)?.substringBeforeLast('/')
+        if (sameFolder != null) { val cur = paths[index]; paths = paths.filter { it.substringBeforeLast('/') == sameFolder }; index = paths.indexOf(cur).coerceAtLeast(0) }
         repeatMode = prefs.repeatDefault
         applyBars(resources.configuration); applyImmersive(); setupInsets()
         b.btnBack.setOnClickListener { finish() }
@@ -100,8 +106,16 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         mpv?.setPropertyBoolean("pause", !paused)
         b.btnPlay.setImageResource(if (paused) R.drawable.ic_pause else R.drawable.ic_play)
     }
-    private fun move(d: Int) { val n = index + d; if (n in paths.indices) { index = n; loadCurrent() } }
-    private fun cycleRepeat() { repeatMode = (repeatMode + 1) % 4; applyRepeat(); toast(arrayOf("Repeat off","Repeat one","Repeat all","Shuffle")[repeatMode]) }
+    private fun move(d: Int) {
+        if (repeatMode == 3 && paths.size > 1) {
+            if (shuffleQueue.isEmpty()) shuffleQueue.addAll(paths.indices.filter { it != index }.shuffled())
+            index = shuffleQueue.removeAt(0); loadCurrent(); return
+        }
+        var n = index + d
+        if (repeatMode == 2) n = (n + paths.size) % paths.size
+        if (n in paths.indices) { index = n; loadCurrent() }
+    }
+    private fun cycleRepeat() { repeatMode = (repeatMode + 1) % 4; prefs.repeatDefault = repeatMode; shuffleQueue.clear(); applyRepeat(); toast(arrayOf("Repeat off","Repeat one","Repeat all","Shuffle")[repeatMode]) }
     private fun applyRepeat() {
         mpv?.setPropertyString("loop-file", if (repeatMode == 1) "inf" else "no")
         b.btnInfo.setImageResource(when (repeatMode) { 1 -> R.drawable.ic_repeat_one; 2 -> R.drawable.ic_repeat_all; 3 -> R.drawable.ic_shuffle; else -> R.drawable.ic_repeat })
@@ -219,14 +233,23 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     }
     private fun showMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
-        listOf("Change orientation","Aspect ratio","Slideshow","Speed","Decoder: ${decoderLabel()} (aktif: ${mpv?.getPropertyString("hwdec-current") ?: hwdec()})").forEach { menu.menu.add(it) }
+        listOf("Change orientation","Aspect ratio","Slideshow","Speed","Sleep timer" + sleepLabel,"Decoder: ${decoderLabel()} (aktif: ${mpv?.getPropertyString("hwdec-current") ?: hwdec()})").forEach { menu.menu.add(it) }
         menu.setOnMenuItemClickListener {
             when (it.title.toString().substringBefore(':')) {
                 "Rename" -> rename(); "Speed" -> speedPicker(); "Aspect ratio" -> aspectPicker()
                 "Change orientation" -> requestedOrientation = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                "Slideshow" -> slideshowDialog(); "Decoder" -> decoderPicker()
+                "Slideshow" -> slideshowDialog(); "Sleep timer" -> sleepTimerDialog(); "Decoder" -> decoderPicker()
             }; true
         }; menu.show()
+    }
+    private fun sleepTimerDialog() {
+        val labels = arrayOf("Off","5 minutes","15 minutes","30 minutes","45 minutes","60 minutes","End of video")
+        MaterialAlertDialogBuilder(this).setTitle("Sleep timer").setItems(labels) { _, i ->
+            handler.removeCallbacks(sleepRunnable); sleepEndOfVideo = i == 6
+            sleepLabel = when(i){0->"";6->": End";else->": " + labels[i].substringBefore(' ') + "m"}
+            if (i in 1..5) handler.postDelayed(sleepRunnable, listOf(5,15,30,45,60)[i-1] * 60000L)
+            toast("Sleep timer " + labels[i])
+        }.show()
     }
     private fun decoderLabel() = when (decoderMode ?: prefs.defaultDecoder) { "hw" -> "HW"; "sw" -> "SW"; else -> "HW+" }
     private fun decoderPicker() {
@@ -343,9 +366,16 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         val land = c.orientation == Configuration.ORIENTATION_LANDSCAPE; val d = resources.displayMetrics.density
         val stableTop = ViewCompat.getRootWindowInsets(b.root)?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout())?.top ?: 0
         if (!land && savedPortraitTopInset == 0 && stableTop > 0) savedPortraitTopInset = stableTop
-        val topPad = if (land) (8*d).toInt() else (if (savedPortraitTopInset > 0) savedPortraitTopInset else (36*d).toInt()) + (6*d).toInt()
+        val topPad = if (land) (8*d).toInt() else (if (savedPortraitTopInset > 0) savedPortraitTopInset else (24*d).toInt()) + (12*d).toInt()
         b.topBar.setPadding((8*d).toInt(), topPad, (8*d).toInt(), 0)
         b.bottomBar.setPadding(((if(land)4 else 16)*d).toInt(),0,((if(land)4 else 16)*d).toInt(),((if(land)4 else 16)*d).toInt())
+    }
+    private fun applySwapControls() {
+        val seek = b.seekRow; val controls = b.controlsRow
+        b.bottomBar.removeView(seek); b.bottomBar.removeView(controls)
+        if (prefs.swapControlsAndSeek) { b.bottomBar.addView(controls); b.bottomBar.addView(seek) }
+        else { b.bottomBar.addView(seek); b.bottomBar.addView(controls) }
+        b.bottomBar.requestLayout()
     }
     private fun setupInsets() {
         ViewCompat.setOnApplyWindowInsetsListener(b.bottomBar) { v, insets ->
@@ -356,7 +386,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             }
             val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
             val base = ((if(land)4 else 16)*resources.displayMetrics.density).toInt()
-            v.setPadding(v.paddingLeft,v.paddingTop,v.paddingRight,base + if(land)0 else bottom); insets
+            v.setPadding(v.paddingLeft,v.paddingTop,v.paddingRight,if(land) base else maxOf(base,bottom)); insets
         }; ViewCompat.requestApplyInsets(b.root)
     }
     private fun applyImmersive() {
@@ -369,8 +399,18 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     }
     override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); applyCutoutMode(c.orientation == Configuration.ORIENTATION_LANDSCAPE); applyBars(c); applySubStyle(); ViewCompat.requestApplyInsets(b.root); applyImmersive() }
     override fun onResume() { super.onResume(); applyCutoutMode(resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE); applyImmersive() }
+    override fun onStop() { super.onStop(); if (prefs.backgroundPlay && mpv?.getPropertyBoolean("pause") == false) showMediaNotification() }
+    private fun showMediaNotification() {
+        val nm = getSystemService(android.app.NotificationManager::class.java)
+        if (android.os.Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(android.app.NotificationChannel("playback","Playback",android.app.NotificationManager.IMPORTANCE_LOW))
+        val open = android.app.PendingIntent.getActivity(this,0,android.content.Intent(this,PlayerActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP),android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+        val n = androidx.core.app.NotificationCompat.Builder(this,"playback").setSmallIcon(R.drawable.ic_play)
+            .setContentTitle(paths.getOrNull(index)?.substringAfterLast('/') ?: "G'O Gallery").setContentIntent(open).setOngoing(true)
+            .build()
+        try { nm.notify(42,n) } catch (_: Exception) {}
+    }
     override fun onPause() { super.onPause(); if (!prefs.backgroundPlay) mpv?.setPropertyBoolean("pause", true) }
-    override fun onDestroy() { slideshow?.let{handler.removeCallbacks(it)}; handler.removeCallbacks(progress); mpv?.removeObserver(this); mpv?.destroy(); mpv=null; super.onDestroy() }
+    override fun onDestroy() { handler.removeCallbacks(sleepRunnable); getSystemService(android.app.NotificationManager::class.java).cancel(42); slideshow?.let{handler.removeCallbacks(it)}; handler.removeCallbacks(progress); mpv?.removeObserver(this); mpv?.destroy(); mpv=null; super.onDestroy() }
     override fun eventProperty(name: String) {}
     override fun eventProperty(name: String, value: Long) {}
     override fun eventProperty(name: String, value: Double) {}
@@ -384,7 +424,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             } else { b.subCustom.visibility = View.VISIBLE; b.subCustom.text = value; b.subCustom.invalidate() }
         }
     }
-    override fun event(eventId: Int) { runOnUiThread { if (mpv?.getPropertyBoolean("eof-reached") == true) when(repeatMode){2->move(1);3->{index=paths.indices.random();loadCurrent()}} } }
+    override fun event(eventId: Int) { runOnUiThread { if (mpv?.getPropertyBoolean("eof-reached") == true) { if (sleepEndOfVideo) sleepRunnable.run() else when(repeatMode){2,3->move(1)} } } }
     private fun toast(msg: String) {
         handler.removeCallbacks(hideToastRunnable); b.seekToast.animate().cancel(); b.seekToast.text = msg
         if (b.seekToast.visibility != View.VISIBLE) { b.seekToast.alpha = 0f; b.seekToast.visibility = View.VISIBLE; b.seekToast.animate().alpha(1f).setDuration(100L).start() }

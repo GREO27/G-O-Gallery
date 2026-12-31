@@ -65,7 +65,7 @@ class MainActivity : AppCompatActivity() {
             when (e.action) {
                 MotionEvent.ACTION_DOWN -> { downY = e.y; pulled = false }
                 MotionEvent.ACTION_MOVE -> {
-                    if (prefs.swipeRefresh && System.currentTimeMillis() - lastRefresh >= 1000 && !b.grid.canScrollVertically(-1) && e.y - downY > b.grid.height * 0.80f) {
+                    if (false && System.currentTimeMillis() - lastRefresh >= 1000 && !b.grid.canScrollVertically(-1) && e.y - downY > b.grid.height * 0.80f) {
                         if (b.refreshBar.visibility != View.VISIBLE) {
                             b.refreshBar.visibility = View.VISIBLE
                             b.refreshBar.alpha = 0f; b.refreshBar.translationY = -24f * resources.displayMetrics.density
@@ -334,7 +334,6 @@ class MainActivity : AppCompatActivity() {
         sw("Tap sides for next/prev", prefs.tapSide) { prefs.tapSide = it }
         sw("Swap progress bar & controls", prefs.swapControlsAndSeek) { prefs.swapControlsAndSeek = it }
         sw("Swipe volume & brightness", prefs.swipeVolumeBrightness) { prefs.swipeVolumeBrightness = it }
-        sw("Swipe down to refresh", prefs.swipeRefresh) { prefs.swipeRefresh = it }
         divider()
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Settings").setView(ScrollView(this).apply { addView(layout) }).setPositiveButton("Oke", null).show()
     }
