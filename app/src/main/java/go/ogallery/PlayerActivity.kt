@@ -25,9 +25,11 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     private var subEnabled = false
     private var lastSid = 1
     private var repeatMode = 0
-    private var sleepLabel = ""
+    private var sleepEndAtMs = 0L
+    private var sleepMenuItem: android.view.MenuItem? = null
+    private val sleepTick = object : Runnable { override fun run() { sleepMenuItem?.title = sleepLabel(); if (sleepEndAtMs > 0 && SystemClock.elapsedRealtime() >= sleepEndAtMs) sleepRunnable.run() else handler.postDelayed(this, 1000) } }
     private var sleepEndOfVideo = false
-    private val sleepRunnable = Runnable { mpv?.setPropertyBoolean("pause", true); toast("Sleep timer finished"); sleepLabel = ""; sleepEndOfVideo = false }
+    private val sleepRunnable = Runnable { mpv?.setPropertyBoolean("pause", true); toast("Sleep timer finished"); sleepEndAtMs = 0L; sleepEndOfVideo = false; sleepMenuItem?.title = "Sleep timer" }
     private var eofGuard = false
     private val shuffleQueue = mutableListOf<Int>()
     private var speed = 1f
@@ -234,7 +236,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     }
     private fun showMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
-        listOf("Change orientation","Aspect ratio","Slideshow","Speed","Sleep timer" + sleepLabel,"Decoder: ${decoderLabel()} (aktif: ${mpv?.getPropertyString("hwdec-current") ?: hwdec()})").forEach { menu.menu.add(it) }
+        listOf("Change orientation","Aspect ratio","Slideshow","Speed",sleepLabel(),"Decoder: ${decoderLabel()} (aktif: ${mpv?.getPropertyString("hwdec-current") ?: hwdec()})").forEach { menu.menu.add(it) }
         menu.setOnMenuItemClickListener {
             when (it.title.toString().substringBefore(':')) {
                 "Rename" -> rename(); "Speed" -> speedPicker(); "Aspect ratio" -> aspectPicker()
@@ -243,11 +245,17 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             }; true
         }; menu.show()
     }
+    private fun sleepLabel(): String {
+        if (sleepEndAtMs == -1L) return "Sleep timer: End"
+        if (sleepEndAtMs <= 0L) return "Sleep timer"
+        val remSec = ((sleepEndAtMs - SystemClock.elapsedRealtime()) / 1000L).coerceAtLeast(0L)
+        return String.format("Sleep timer: %02d:%02d", remSec / 60L, remSec % 60L)
+    }
     private fun sleepTimerDialog() {
         val labels = arrayOf("Off","5 minutes","15 minutes","30 minutes","45 minutes","60 minutes","End of video")
         MaterialAlertDialogBuilder(this).setTitle("Sleep timer").setItems(labels) { _, i ->
-            handler.removeCallbacks(sleepRunnable); sleepEndOfVideo = i == 6
-            sleepLabel = when(i){0->"";6->": End";else->": " + labels[i].substringBefore(' ') + "m"}
+            handler.removeCallbacks(sleepRunnable); handler.removeCallbacks(sleepTick); sleepEndOfVideo = i == 6
+            sleepEndAtMs = when(i){0->0L;6->-1L;else->SystemClock.elapsedRealtime() + listOf(5,15,30,45,60)[i-1] * 60000L - 1000L}
             if (i in 1..5) handler.postDelayed(sleepRunnable, listOf(5,15,30,45,60)[i-1] * 60000L)
             toast("Sleep timer " + labels[i])
         }.show()
@@ -372,7 +380,11 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         b.bottomBar.setPadding(((if(land)4 else 16)*d).toInt(),0,((if(land)4 else 16)*d).toInt(),((if(land)4 else 16)*d).toInt())
     }
     private fun setupInsets() {
-        ViewCompat.setOnApplyWindowInsetsListener(b.bottomBar) { v, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(b.root) { _, insets ->
+            val topInset = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()).top
+            val land0 = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            if (!land0 && topInset > 0) savedPortraitTopInset = topInset
+            applyBars(resources.configuration)
             val nav = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout())
             var bottom = nav.bottom
             if (Build.VERSION.SDK_INT < 30 && bottom == 0 && resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE) {
@@ -380,7 +392,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             }
             val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
             val base = ((if(land)4 else 16)*resources.displayMetrics.density).toInt()
-            v.setPadding(v.paddingLeft,v.paddingTop,v.paddingRight,if(land) base else maxOf(base,bottom)); insets
+            b.bottomBar.setPadding(b.bottomBar.paddingLeft,b.bottomBar.paddingTop,b.bottomBar.paddingRight,if(land) base else maxOf(base,bottom)); insets
         }; ViewCompat.requestApplyInsets(b.root)
     }
     private fun applyImmersive() {
@@ -392,7 +404,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         }
     }
     override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); applyCutoutMode(c.orientation == Configuration.ORIENTATION_LANDSCAPE); applyBars(c); applySubStyle(); ViewCompat.requestApplyInsets(b.root); applyImmersive() }
-    override fun onResume() { super.onResume(); applyCutoutMode(resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE); applyImmersive() }
+    override fun onResume() { super.onResume(); applyBars(resources.configuration); applyCutoutMode(resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE); applyImmersive() }
     override fun onStop() { super.onStop(); if (prefs.backgroundPlay && mpv?.getPropertyBoolean("pause") == false) showMediaNotification() }
     private fun showMediaNotification() {
         val nm = getSystemService(android.app.NotificationManager::class.java)
@@ -404,7 +416,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         try { nm.notify(42,n) } catch (_: Exception) {}
     }
     override fun onPause() { super.onPause(); if (!prefs.backgroundPlay) mpv?.setPropertyBoolean("pause", true) }
-    override fun onDestroy() { handler.removeCallbacks(sleepRunnable); getSystemService(android.app.NotificationManager::class.java).cancel(42); slideshow?.let{handler.removeCallbacks(it)}; handler.removeCallbacks(progress); mpv?.removeObserver(this); mpv?.destroy(); mpv=null; super.onDestroy() }
+    override fun onDestroy() { handler.removeCallbacks(sleepRunnable); handler.removeCallbacks(sleepTick); getSystemService(android.app.NotificationManager::class.java).cancel(42); slideshow?.let{handler.removeCallbacks(it)}; handler.removeCallbacks(progress); mpv?.removeObserver(this); mpv?.destroy(); mpv=null; super.onDestroy() }
     override fun eventProperty(name: String) {}
     override fun eventProperty(name: String, value: Long) {}
     override fun eventProperty(name: String, value: Double) {}

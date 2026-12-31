@@ -20,6 +20,8 @@ class DoomscrollActivity : AppCompatActivity() {
     private var savedPortraitTopInset = 0
     private val pool = mutableMapOf<Int, MPVLib>()
     private val surfaces = mutableMapOf<Int, Surface>()
+    private var lastFrameUpdateMs = 0L
+    private var lastRecoverMs = 0L
     private val slotLock = Any()
     private val mpvExec = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val durations = mutableMapOf<Int, Double>()
@@ -31,7 +33,12 @@ class DoomscrollActivity : AppCompatActivity() {
         val pos = mpv?.getPropertyDouble("time-pos") ?: 0.0; val dur = mpv?.getPropertyDouble("duration") ?: 0.0
         if (dur > 0) durations[current] = dur
         if (dur > 0) b.seek.progress = (pos * 1000 / dur).toInt()
-        b.time.text = fmt(pos) + " / " + fmt(dur); handler.postDelayed(this, 500)
+        b.time.text = fmt(pos) + " / " + fmt(dur)
+        val nowMs = System.currentTimeMillis()
+        if (mpv?.getPropertyBoolean("pause") == false && pos > 0.5 && lastFrameUpdateMs > 0 && nowMs - lastFrameUpdateMs > 700 && nowMs - lastRecoverMs > 1500) {
+            lastRecoverMs = nowMs; mpvExec.execute { mpv.command(arrayOf("seek","0","relative+exact")) }
+        }
+        handler.postDelayed(this, 500)
     } }
     inner class Holder(val vb: ItemDoomscrollVideoBinding) : RecyclerView.ViewHolder(vb.root)
     override fun onCreate(s: Bundle?) {
@@ -39,10 +46,14 @@ class DoomscrollActivity : AppCompatActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         immersive()
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(b.root) { _, insets ->
+            val top = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()).top
+            if (resources.configuration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE && top > 0) savedPortraitTopInset = top
+            applyTopBarPadding(); insets
+        }
         if (Build.VERSION.SDK_INT >= 28) window.attributes.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         paths = intent.getStringArrayListExtra("paths") ?: emptyList()
         val d = resources.displayMetrics.density
-        b.header.setPadding((8*d).toInt(), (28*d).toInt(), (8*d).toInt(), 0)
         b.pager.layoutManager = object : LinearLayoutManager(this) {
             override fun calculateExtraLayoutSpace(state: RecyclerView.State, extraLayoutSpace: IntArray) {
                 val h = if (b.pager.height > 0) b.pager.height else resources.displayMetrics.heightPixels
@@ -75,7 +86,7 @@ class DoomscrollActivity : AppCompatActivity() {
                         pool[i % 3]?.setPropertyBoolean("pause", true); pool[i % 3]?.detachSurface()
                         surfaces.remove(i)?.release(); textures.remove(i); return true
                     }
-                    override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+                    override fun onSurfaceTextureUpdated(st: SurfaceTexture) { if (i == current) lastFrameUpdateMs = System.currentTimeMillis() }
                 }
                 if (h.vb.texture.isAvailable) {
                     val surface = Surface(h.vb.texture.surfaceTexture); surfaces[i] = surface
@@ -136,9 +147,7 @@ class DoomscrollActivity : AppCompatActivity() {
             window.attributes = lp
         }
         WindowInsetsControllerCompat(window, window.decorView).apply {
-            val isDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
-            val land = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-            isAppearanceLightStatusBars = if (land) false else !isDark; isAppearanceLightNavigationBars = if (land) false else !isDark
+            isAppearanceLightStatusBars = false; isAppearanceLightNavigationBars = false
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
                 hide(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
