@@ -360,7 +360,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         }
     }
     override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); applyCutoutMode(c.orientation == Configuration.ORIENTATION_LANDSCAPE); applyBars(c); applySubStyle(); ViewCompat.requestApplyInsets(b.root); applyImmersive() }
-    override fun onResume() { super.onResume(); applyImmersive() }
+    override fun onResume() { super.onResume(); applyCutoutMode(resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE); applyImmersive() }
     override fun onPause() { super.onPause(); if (!prefs.backgroundPlay) mpv?.setPropertyBoolean("pause", true) }
     override fun onDestroy() { slideshow?.let{handler.removeCallbacks(it)}; handler.removeCallbacks(progress); mpv?.removeObserver(this); mpv?.destroy(); mpv=null; super.onDestroy() }
     override fun eventProperty(name: String) {}
