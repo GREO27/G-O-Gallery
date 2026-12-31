@@ -243,7 +243,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
                 "Change orientation" -> requestedOrientation = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                 "Slideshow" -> slideshowDialog(); "Sleep timer" -> sleepTimerDialog(); "Decoder" -> decoderPicker()
             }; true
-        }; menu.show().also { it.setOnDismissListener { window.decorView.post { applyImmersive() } } }
+        }; menu.show()
     }
     private fun sleepLabel(): String {
         if (sleepEndAtMs == -1L) return "Sleep timer: End"
