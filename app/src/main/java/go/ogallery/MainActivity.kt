@@ -334,6 +334,7 @@ class MainActivity : AppCompatActivity() {
         sw("Tap sides for next/prev", prefs.tapSide) { prefs.tapSide = it }
         sw("Swipe volume & brightness", prefs.swipeVolumeBrightness) { prefs.swipeVolumeBrightness = it }
         divider()
+        com.google.android.material.dialog.sw("Crash log", prefs.crashLog) { prefs.crashLog = it }
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Settings").setView(ScrollView(this).apply { addView(layout) }).setPositiveButton("Oke", null).show()
     }
     private fun showAbout() {
