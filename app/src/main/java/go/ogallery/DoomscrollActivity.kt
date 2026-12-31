@@ -22,6 +22,7 @@ class DoomscrollActivity : AppCompatActivity() {
     private val surfaces = mutableMapOf<Int, Surface>()
     private var lastFrameUpdateMs = 0L
     private var lastRecoverMs = 0L
+    private val maxSlots = if (android.os.Build.VERSION.SDK_INT <= 27) 2 else 3
     private val slotOwner = mutableMapOf<Int, Int>()
     private val slotLock = Any()
     private val mpvExec = java.util.concurrent.Executors.newSingleThreadExecutor()
@@ -30,7 +31,7 @@ class DoomscrollActivity : AppCompatActivity() {
     private val textures = mutableMapOf<Int, SurfaceTexture>()
     private val handler = Handler(Looper.getMainLooper())
     private val progress = object : Runnable { override fun run() {
-        val mpv = pool[current % 3]
+        val mpv = pool[current % maxSlots]
         val pos = mpv?.getPropertyDouble("time-pos") ?: 0.0; val dur = mpv?.getPropertyDouble("duration") ?: 0.0
         if (dur > 0) durations[current] = dur
         if (dur > 0) b.seek.progress = (pos * 1000 / dur).toInt()
@@ -60,7 +61,7 @@ class DoomscrollActivity : AppCompatActivity() {
                 val h = if (b.pager.height > 0) b.pager.height else resources.displayMetrics.heightPixels
                 extraLayoutSpace[0] = h; extraLayoutSpace[1] = h
             }
-        }; b.pager.setItemViewCacheSize(3)
+        }; b.pager.setItemViewCacheSize(if (android.os.Build.VERSION.SDK_INT <= 27) 1 else 2)
         b.pager.adapter = object : RecyclerView.Adapter<Holder>() {
             override fun onCreateViewHolder(p: ViewGroup, t: Int): Holder {
                 val vb = ItemDoomscrollVideoBinding.inflate(layoutInflater, p, false)
@@ -71,20 +72,20 @@ class DoomscrollActivity : AppCompatActivity() {
             override fun onBindViewHolder(h: Holder, i: Int) {
                 h.vb.texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                     override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, ht: Int) {
-                        if (textures[i] != st) { pool[i % 3]?.detachSurface(); surfaces.remove(i)?.release() }
+                        if (textures[i] != st) { pool[i % maxSlots]?.detachSurface(); surfaces.remove(i)?.release() }
                         val surface = if (textures[i] == st && surfaces[i]?.isValid == true) surfaces[i]!! else Surface(st)
                         textures[i] = st; surfaces[i] = surface
                         playerFor(i).attachSurface(surface)
                         playerFor(i).setPropertyString("android-surface-size", "${w}x$ht")
-                        val wasLoaded = loadedPaths[i % 3] == paths[i]
+                        val wasLoaded = loadedPaths[i % maxSlots] == paths[i]
                         load(i, i == current)
                         if (wasLoaded) playerFor(i).command(arrayOf("seek", "0", "relative+exact"))
                     }
                     override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, ht: Int) {
-                        pool[i % 3]?.setPropertyString("android-surface-size", "${w}x$ht")
+                        pool[i % maxSlots]?.setPropertyString("android-surface-size", "${w}x$ht")
                     }
                     override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-                        pool[i % 3]?.setPropertyBoolean("pause", true); pool[i % 3]?.detachSurface()
+                        pool[i % maxSlots]?.setPropertyBoolean("pause", true); pool[i % maxSlots]?.detachSurface()
                         surfaces.remove(i)?.release(); textures.remove(i); return true
                     }
                     override fun onSurfaceTextureUpdated(st: SurfaceTexture) { if (i == current) lastFrameUpdateMs = System.currentTimeMillis() }
@@ -96,7 +97,7 @@ class DoomscrollActivity : AppCompatActivity() {
             }
             override fun onViewRecycled(h: Holder) {
                 val i = h.bindingAdapterPosition
-                if (i >= 0) { pool[i % 3]?.setPropertyBoolean("pause", true); pool[i % 3]?.detachSurface() }
+                if (i >= 0) { pool[i % maxSlots]?.setPropertyBoolean("pause", true); pool[i % maxSlots]?.detachSurface() }
             }
         }
         val snap = PagerSnapHelper(); snap.attachToRecyclerView(b.pager)
@@ -119,7 +120,7 @@ class DoomscrollActivity : AppCompatActivity() {
         })
         b.btnBack.setOnClickListener { finish() }
         b.btnPlayPause.setOnClickListener {
-            val mpv = pool[current % 3]; val paused = mpv?.getPropertyBoolean("pause") ?: false
+            val mpv = pool[current % maxSlots]; val paused = mpv?.getPropertyBoolean("pause") ?: false
             mpv?.setPropertyBoolean("pause", !paused)
             b.btnPlayPause.setImageResource(if (paused) R.drawable.ic_pause else R.drawable.ic_play)
         }
@@ -131,7 +132,7 @@ class DoomscrollActivity : AppCompatActivity() {
         }
         b.seek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: android.widget.SeekBar?, p: Int, fromUser: Boolean) {
-                if (fromUser) { val dur = pool[current % 3]?.getPropertyDouble("duration") ?: 0.0; pool[current % 3]?.setPropertyDouble("time-pos", dur * p / 1000) }
+                if (fromUser) { val dur = pool[current % maxSlots]?.getPropertyDouble("duration") ?: 0.0; pool[current % maxSlots]?.setPropertyDouble("time-pos", dur * p / 1000) }
             }
             override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
             override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
@@ -169,7 +170,7 @@ class DoomscrollActivity : AppCompatActivity() {
     }
     override fun onResume() { super.onResume(); immersive(); handler.post(progress) }
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) { immersive(); b.root.post { immersive() } } }
-    private fun playerFor(i: Int): MPVLib = pool.getOrPut(i % 3) {
+    private fun playerFor(i: Int): MPVLib = pool.getOrPut(i % maxSlots) {
         MPVLib.create(this)!!.apply {
             setOptionString("ao","audiotrack,opensles"); setOptionString("vo","gpu"); setOptionString("gpu-context","android")
             setOptionString("hwdec","mediacodec"); setOptionString("loop-file","inf")
@@ -187,13 +188,13 @@ class DoomscrollActivity : AppCompatActivity() {
     private fun loadLocked(i: Int, play: Boolean) {
         val mpv = playerFor(i)
 
-        if (loadedPaths[i % 3] != paths[i]) { mpv.command(arrayOf("loadfile", paths[i], "replace")); loadedPaths[i % 3] = paths[i] }
+        if (loadedPaths[i % maxSlots] != paths[i]) { mpv.command(arrayOf("loadfile", paths[i], "replace")); loadedPaths[i % maxSlots] = paths[i] }
         mpv.setPropertyString("mute", if (muted) "yes" else "no"); mpv.setPropertyDouble("volume", 100.0)
         mpv.setPropertyBoolean("pause", !play)
     }
     private fun activate(pos: Int) = synchronized(slotLock) { activateLocked(pos) }
     private fun activateLocked(pos: Int) {
-        pool[current % 3]?.setPropertyBoolean("pause", true); pool[current % 3]?.setPropertyString("mute", "yes"); val old = pool[current % 3]; handler.postDelayed({ mpvExec.execute { old?.command(arrayOf("seek", "0", "absolute+keyframes")) } }, 250)
+        pool[current % maxSlots]?.setPropertyBoolean("pause", true); pool[current % maxSlots]?.setPropertyString("mute", "yes"); val old = pool[current % maxSlots]; handler.postDelayed({ mpvExec.execute { old?.command(arrayOf("seek", "0", "absolute+keyframes")) } }, 250)
         current = pos
         b.title.text = File(paths[current]).nameWithoutExtension
         val mpv = playerFor(current)
