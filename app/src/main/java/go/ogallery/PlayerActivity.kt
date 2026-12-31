@@ -365,7 +365,17 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             }
         } catch (e: Exception) { runOnUiThread { toast("Failed: ${e.message}") } } }.start()
     }
-    private fun toggleBars() {
+    private fun setBarsVisible(show: Boolean, animate: Boolean = true) {
+        if (barsVisible == show && animate) return
+        barsVisible = show
+        listOf(b.topBar, b.bottomBar, b.scrimTopView).forEach { v ->
+            v.animate().cancel()
+            if (!animate) { v.alpha = if (show) 1f else 0f; v.visibility = if (show) View.VISIBLE else View.GONE }
+            else if (show) { if (v.visibility != View.VISIBLE) { v.alpha = 0f; v.visibility = View.VISIBLE }; v.animate().alpha(1f).setDuration(200L).start() }
+            else v.animate().alpha(0f).setDuration(200L).withEndAction { if (!barsVisible) v.visibility = View.GONE }.start()
+        }
+    }
+    private fun toggleBars() { if (prefs.hideFade) { setBarsVisible(!barsVisible, true); return }
         listOf(b.topBar, b.bottomBar, b.scrimTopView).forEach { it.animate().cancel() }
         barsVisible = !barsVisible; val v = if (barsVisible) View.VISIBLE else View.GONE
         b.topBar.visibility = v; b.bottomBar.visibility = v
