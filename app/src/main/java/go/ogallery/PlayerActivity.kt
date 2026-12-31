@@ -147,24 +147,11 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             window.attributes = lp
         }
         androidx.core.view.WindowInsetsControllerCompat(window, window.decorView).apply {
-            show(WindowInsetsCompat.Type.statusBars()); isAppearanceLightStatusBars = false
+            isAppearanceLightStatusBars = false; isAppearanceLightNavigationBars = false
+            systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (isLandscape) hide(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
+            else show(WindowInsetsCompat.Type.statusBars())
         }
-        applyCutoutMask(isLandscape)
-    }
-    private fun applyCutoutMask(isLandscape: Boolean) {
-        val hide = if (isLandscape) prefs.hideNotchLandscape else prefs.hideNotchPortrait
-        if (!hide) { b.notchMask.visibility = View.GONE; return }
-        val ins = ViewCompat.getRootWindowInsets(b.root)?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.statusBars())
-        val lp = b.notchMask.layoutParams as android.widget.FrameLayout.LayoutParams
-        if (!isLandscape) {
-            lp.width = -1; lp.height = maxOf(ins?.top ?: 0, (28 * resources.displayMetrics.density).toInt())
-            lp.gravity = android.view.Gravity.TOP
-        } else {
-            val left = ins?.left ?: 0; val right = ins?.right ?: 0
-            lp.width = maxOf(left, right, (28 * resources.displayMetrics.density).toInt()); lp.height = -1
-            lp.gravity = if (right > left) android.view.Gravity.END else android.view.Gravity.START
-        }
-        b.notchMask.layoutParams = lp; b.notchMask.visibility = View.VISIBLE
     }
     private fun isRichSub(): Boolean {
         val codec = currentSubCodec.ifEmpty { mpv?.getPropertyString("current-tracks/sub/codec") ?: "" }.lowercase()
@@ -357,7 +344,6 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         if (!land && savedPortraitTopInset == 0 && stableTop > 0) savedPortraitTopInset = stableTop
         val topPad = if (land) (8*d).toInt() else (if (savedPortraitTopInset > 0) savedPortraitTopInset else (36*d).toInt()) + (6*d).toInt()
         b.topBar.setPadding((8*d).toInt(), topPad, (8*d).toInt(), 0)
-        applyCutoutMask(land)
         b.bottomBar.setPadding(((if(land)4 else 16)*d).toInt(),0,((if(land)4 else 16)*d).toInt(),((if(land)4 else 16)*d).toInt())
     }
     private fun setupInsets() {

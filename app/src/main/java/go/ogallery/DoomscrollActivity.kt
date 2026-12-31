@@ -130,9 +130,13 @@ class DoomscrollActivity : AppCompatActivity() {
             window.attributes = lp
         }
         WindowInsetsControllerCompat(window, window.decorView).apply {
-            show(WindowInsetsCompat.Type.statusBars()); isAppearanceLightStatusBars = false
+            isAppearanceLightStatusBars = false; isAppearanceLightNavigationBars = false
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
+                hide(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
+            else show(WindowInsetsCompat.Type.statusBars())
         }
-        applyTopBarPadding(); applyCutoutMask(resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
+        applyTopBarPadding()
     }
     private fun applyTopBarPadding() {
         val d = resources.displayMetrics.density
@@ -141,20 +145,6 @@ class DoomscrollActivity : AppCompatActivity() {
         if (!land && savedPortraitTopInset == 0 && stableTop > 0) savedPortraitTopInset = stableTop
         val topPad = if (land) (8*d).toInt() else (if (savedPortraitTopInset > 0) savedPortraitTopInset else (36*d).toInt()) + (6*d).toInt()
         b.header.setPadding((8*d).toInt(), topPad, (8*d).toInt(), 0)
-    }
-    private fun applyCutoutMask(isLandscape: Boolean) {
-        val hide = if (isLandscape) prefs.hideNotchLandscape else prefs.hideNotchPortrait
-        if (!hide) { b.notchMask.visibility = View.GONE; return }
-        val ins = androidx.core.view.ViewCompat.getRootWindowInsets(b.root)?.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.statusBars())
-        val lp = b.notchMask.layoutParams as android.widget.FrameLayout.LayoutParams
-        if (!isLandscape) {
-            lp.width = -1; lp.height = maxOf(ins?.top ?: 0, (28 * resources.displayMetrics.density).toInt()); lp.gravity = Gravity.TOP
-        } else {
-            val left = ins?.left ?: 0; val right = ins?.right ?: 0
-            lp.width = maxOf(left, right, (28 * resources.displayMetrics.density).toInt()); lp.height = -1
-            lp.gravity = if (right > left) Gravity.END else Gravity.START
-        }
-        b.notchMask.layoutParams = lp; b.notchMask.visibility = View.VISIBLE
     }
     override fun onConfigurationChanged(c: android.content.res.Configuration) {
         super.onConfigurationChanged(c); immersive()
@@ -182,12 +172,13 @@ class DoomscrollActivity : AppCompatActivity() {
         mpv.setPropertyBoolean("pause", !play)
     }
     private fun activate(pos: Int) {
-        pool[current]?.setPropertyBoolean("pause", true); pool[current]?.setPropertyString("mute", "yes")
+        pool[current]?.setPropertyBoolean("pause", true); pool[current]?.setPropertyString("mute", "yes"); pool[current]?.command(arrayOf("seek", "0", "absolute"))
         current = pos
         b.title.text = File(paths[current]).nameWithoutExtension
         val mpv = playerFor(current)
+        mpv.command(arrayOf("seek", "0", "absolute"))
         mpv.setPropertyString("mute", if (muted) "yes" else "no"); mpv.setPropertyDouble("volume", 100.0)
-        mpv.setPropertyBoolean("pause", false)
+        mpv.setPropertyBoolean("pause", false); b.seek.progress = 0; b.time.text = "00:00 / 00:00"
         b.btnPlayPause.setImageResource(R.drawable.ic_pause)
         
     }
