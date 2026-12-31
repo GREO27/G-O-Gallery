@@ -393,7 +393,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         if (!land && savedPortraitTopInset == 0 && stableTop > 0) savedPortraitTopInset = stableTop
         val topPad = if (land) (8*d).toInt() else (if (savedPortraitTopInset > 0) savedPortraitTopInset else (24*d).toInt()) + (12*d).toInt()
         b.topBar.setPadding((8*d).toInt(), topPad, (8*d).toInt(), 0)
-        val sidePad = (8 * d).toInt(); val bottomPad = (if (land) 10 else 16) * d; b.bottomBar.setPadding(sidePad, 0, sidePad, bottomPad.toInt())
+        val sidePad = (8 * d).toInt(); val bottomPad = 14 * d; b.bottomBar.setPadding(sidePad, 0, sidePad, bottomPad.toInt())
         (b.time.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let { lp -> lp.marginStart = (4 * d).toInt(); b.time.layoutParams = lp }
         (b.duration.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let { lp -> lp.marginEnd = (4 * d).toInt(); b.duration.layoutParams = lp }
     }
@@ -409,7 +409,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
                 val id = resources.getIdentifier("navigation_bar_height","dimen","android"); if (id > 0) bottom = resources.getDimensionPixelSize(id)
             }
             val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-            val base = ((if (land) 10 else 16) * resources.displayMetrics.density).toInt()
+            val base = (14 * resources.displayMetrics.density).toInt()
             b.bottomBar.setPadding(b.bottomBar.paddingLeft,b.bottomBar.paddingTop,b.bottomBar.paddingRight,if(land) base else maxOf(base,bottom)); insets
         }; ViewCompat.requestApplyInsets(b.root)
     }
@@ -443,7 +443,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         if (name == "eof-reached" && value && !eofGuard) { eofGuard = true; runOnUiThread { onVideoEnded() } }
         if (name == "eof-reached" && !value) eofGuard = false
     }
-    private fun onVideoEnded() {
+    private fun onVideoEnded() { try { b.seek.value = b.seek.valueTo; b.time.text = b.duration.text } catch (_: Exception) {}
         if (sleepEndOfVideo) { sleepRunnable.run(); return }
         when (repeatMode) { 2, 3 -> move(1); else -> b.btnPlay.setImageResource(R.drawable.ic_play) }
     }
