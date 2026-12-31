@@ -133,7 +133,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         MaterialAlertDialogBuilder(this).setTitle("Subtitle")
             .setItems(arrayOf("Pilih trek subtitle", "File subtitle", "Atur subtitle")) { _, i ->
                 when (i) { 0 -> showTrackPicker(); 1 -> pickFile(4101); else -> showSubtitleCustomize() }
-            }.show()
+            }.show().also { it.setOnDismissListener { window.decorView.post { applyImmersive() } } }
     }
     private fun showTrackPicker() {
         val count = mpv?.getPropertyInt("track-list/count") ?: 0
@@ -154,7 +154,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
                     else -> { subEnabled = true; lastSid = ids[i]; mpv?.setPropertyInt("sid", ids[i]); applySubStyle(codecs[i]) }
                 }
                 b.btnHide.alpha = if (subEnabled) 1f else 0.5f; d.dismiss()
-            }.show()
+            }.show().also { it.setOnDismissListener { window.decorView.post { applyImmersive() } } }
     }
     private fun applyCutoutMode(isLandscape: Boolean) {
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -243,7 +243,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
                 "Change orientation" -> requestedOrientation = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                 "Slideshow" -> slideshowDialog(); "Sleep timer" -> sleepTimerDialog(); "Decoder" -> decoderPicker()
             }; true
-        }; menu.show()
+        }; menu.show().also { it.setOnDismissListener { window.decorView.post { applyImmersive() } } }
     }
     private fun sleepLabel(): String {
         if (sleepEndAtMs == -1L) return "Sleep timer: End"
@@ -258,7 +258,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             sleepEndAtMs = when(i){0->0L;6->-1L;else->SystemClock.elapsedRealtime() + listOf(5,15,30,45,60)[i-1] * 60000L - 1000L}
             if (i in 1..5) handler.postDelayed(sleepRunnable, listOf(5,15,30,45,60)[i-1] * 60000L)
             toast("Sleep timer " + labels[i])
-        }.show()
+        }.show().also { it.setOnDismissListener { window.decorView.post { applyImmersive() } } }
     }
     private fun decoderLabel() = when (decoderMode ?: prefs.defaultDecoder) { "hw" -> "HW"; "sw" -> "SW"; else -> "HW+" }
     private fun decoderPicker() {
@@ -274,25 +274,25 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
                 toast("Decoder: ${decoderLabel()} (aktif: ${mpv?.getPropertyString("hwdec-current") ?: hwdec()})")
             }, 600)
             d.dismiss()
-        }.show()
+        }.show().also { it.setOnDismissListener { window.decorView.post { applyImmersive() } } }
     }
     private fun speedPicker() {
         val values = floatArrayOf(0.25f,0.5f,0.75f,1f,1.25f,1.5f,2f,2.5f,3f)
         MaterialAlertDialogBuilder(this).setTitle("Speed").setSingleChoiceItems(values.map { "${it}x" }.toTypedArray(), values.toList().indexOf(speed)) { d, i ->
             speed = values[i]; mpv?.setPropertyDouble("speed", speed.toDouble()); d.dismiss()
-        }.show()
+        }.show().also { it.setOnDismissListener { window.decorView.post { applyImmersive() } } }
     }
     private fun aspectPicker() {
         MaterialAlertDialogBuilder(this).setTitle("Aspect ratio").setSingleChoiceItems(arrayOf("Fit","Fill","Zoom"), aspectMode) { d, i ->
             aspectMode = i; mpv?.setPropertyDouble("panscan", if (i == 0) 0.0 else 1.0); d.dismiss()
-        }.show()
+        }.show().also { it.setOnDismissListener { window.decorView.post { applyImmersive() } } }
     }
     private fun rename() {
         val file = File(paths[index]); val input = EditText(this).apply { setText(file.nameWithoutExtension) }
         MaterialAlertDialogBuilder(this).setTitle("Rename").setView(input).setPositiveButton("OK") { _, _ ->
             val dest = File(file.parent, input.text.toString() + "." + file.extension)
             if (file.renameTo(dest)) { paths = paths.toMutableList().also { it[index] = dest.absolutePath }; b.title.text = dest.name; toast("Renamed") } else toast("Rename failed")
-        }.setNegativeButton("Cancel", null).show()
+        }.setNegativeButton("Cancel", null).show().also { it.setOnDismissListener { window.decorView.post { applyImmersive() } } }
     }
     private fun slideshowDialog() {
         val anims = arrayOf("Fade","Slide","None"); val intervals = arrayOf("Video length","5 seconds","10 seconds","30 seconds","60 seconds")
@@ -308,7 +308,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
                 val delay = longArrayOf(10000,5000,10000,30000,60000)[prefs.slideshowInterval]
                 val r = object : Runnable { override fun run() { move(1); handler.postDelayed(this, delay) } }
                 slideshow = r; handler.postDelayed(r, delay); toast("Slideshow")
-            }.show()
+            }.show().also { it.setOnDismissListener { window.decorView.post { applyImmersive() } } }
     }
     private fun showSubtitleCustomize() {
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48,24,48,24) }
@@ -348,7 +348,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
                 })
             }
         })
-        MaterialAlertDialogBuilder(this).setTitle("Atur subtitle").setView(ScrollView(this).apply{addView(layout)}).setPositiveButton("OK"){_,_->applySubStyle()}.show()
+        MaterialAlertDialogBuilder(this).setTitle("Atur subtitle").setView(ScrollView(this).apply{addView(layout)}).setPositiveButton("OK"){_,_->applySubStyle()}.show().also { it.setOnDismissListener { window.decorView.post { applyImmersive() } } }
     }
     private fun pickFile(code: Int) { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type="*/*" }, code) }
     @Deprecated("Deprecated") override fun onActivityResult(req: Int, res: Int, data: Intent?) {
@@ -404,6 +404,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         }
     }
     override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); applyCutoutMode(c.orientation == Configuration.ORIENTATION_LANDSCAPE); applyBars(c); applySubStyle(); ViewCompat.requestApplyInsets(b.root); applyImmersive() }
+    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) window.decorView.post { applyImmersive() } }
     override fun onResume() { super.onResume(); applyBars(resources.configuration); applyCutoutMode(resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE); applyImmersive() }
     override fun onStop() { super.onStop(); if (prefs.backgroundPlay && mpv?.getPropertyBoolean("pause") == false) showMediaNotification() }
     private fun showMediaNotification() {

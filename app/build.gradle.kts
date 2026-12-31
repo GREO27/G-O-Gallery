@@ -6,8 +6,8 @@ android {
         applicationId = "go.ogallery"
         minSdk = 26
         targetSdk = 36
-        versionCode = 83
-        versionName = "1.0.82-libmpv"
+        versionCode = 84
+        versionName = "1.0.83-libmpv"
         ndk { abiFilters += "arm64-v8a" }
     }
     buildTypes { release { isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt")) } }

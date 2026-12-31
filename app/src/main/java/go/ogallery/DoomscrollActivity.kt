@@ -22,6 +22,7 @@ class DoomscrollActivity : AppCompatActivity() {
     private val surfaces = mutableMapOf<Int, Surface>()
     private var lastFrameUpdateMs = 0L
     private var lastRecoverMs = 0L
+    private val slotOwner = mutableMapOf<Int, Int>()
     private val slotLock = Any()
     private val mpvExec = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val durations = mutableMapOf<Int, Double>()
@@ -36,7 +37,7 @@ class DoomscrollActivity : AppCompatActivity() {
         b.time.text = fmt(pos) + " / " + fmt(dur)
         val nowMs = System.currentTimeMillis()
         if (mpv?.getPropertyBoolean("pause") == false && pos > 0.5 && lastFrameUpdateMs > 0 && nowMs - lastFrameUpdateMs > 700 && nowMs - lastRecoverMs > 1500) {
-            lastRecoverMs = nowMs; mpvExec.execute { mpv.command(arrayOf("seek","0","relative+exact")) }
+            lastRecoverMs = nowMs; val tv = (b.pager.findViewHolderForAdapterPosition(current) as? Holder)?.vb?.texture; mpvExec.execute { if (tv != null) mpv.setPropertyString("android-surface-size", "${tv.width}x${tv.height}"); mpv.command(arrayOf("seek","0","relative+exact")) }
         }
         handler.postDelayed(this, 500)
     } }
@@ -197,7 +198,7 @@ class DoomscrollActivity : AppCompatActivity() {
         b.title.text = File(paths[current]).nameWithoutExtension
         val mpv = playerFor(current)
         mpv.setPropertyString("mute", if (muted) "yes" else "no"); mpv.setPropertyDouble("volume", 100.0)
-        mpv.setPropertyBoolean("pause", false); handler.postDelayed({ mpvExec.execute { if ((mpv.getPropertyDouble("time-pos") ?: 0.0) > 0) mpv.command(arrayOf("seek","0","relative+exact")) } }, 120); b.seek.progress = 0; b.time.text = "00:00 / " + fmt(durations[current] ?: 0.0)
+        mpv.setPropertyBoolean("pause", false); b.seek.progress = 0; b.time.text = "00:00 / " + fmt(durations[current] ?: 0.0)
         b.btnPlayPause.setImageResource(R.drawable.ic_pause)
         
     }
