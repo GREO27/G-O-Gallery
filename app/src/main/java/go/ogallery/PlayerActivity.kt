@@ -94,6 +94,12 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         })
     }
     private fun hwdec() = when (decoderMode ?: prefs.defaultDecoder) { "hw" -> "mediacodec"; "sw" -> "no"; else -> "mediacodec-copy" }
+    private fun saveCurrentProgress() {
+        val path = paths.getOrNull(index) ?: return
+        val posMs = ((mpv?.getPropertyDouble("time-pos") ?: 0.0) * 1000).toLong()
+        val durMs = ((mpv?.getPropertyDouble("duration") ?: 0.0) * 1000).toLong()
+        if (durMs > 0L) { if (posMs >= (durMs * 0.95).toLong()) prefs.markWatched(path) else if (posMs > 0L) prefs.saveProgress(path, posMs, durMs) }
+    }
     private fun loadCurrent() { eofGuard = false;
         if (paths.isEmpty()) return
         val path = paths[index]; b.title.text = File(path).name
@@ -418,8 +424,8 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         try { nm.notify(42,n) } catch (_: Exception) {}
     }
     override fun onPause() {
-        runCatching { val pos = ((mpv?.getPropertyDouble("time-pos") ?: 0.0) * 1000).toLong(); val dur = ((mpv?.getPropertyDouble("duration") ?: 0.0) * 1000).toLong(); if (dur > 0) prefs.saveProgress(paths[index], pos, dur) }; super.onPause(); if (!prefs.backgroundPlay) mpv?.setPropertyBoolean("pause", true) }
-    override fun onDestroy() { handler.removeCallbacks(sleepRunnable); handler.removeCallbacks(sleepTick); getSystemService(android.app.NotificationManager::class.java).cancel(42); slideshow?.let{handler.removeCallbacks(it)}; handler.removeCallbacks(progress); mpv?.removeObserver(this); mpv?.destroy(); mpv=null; super.onDestroy() }
+        saveCurrentProgress(); super.onPause(); if (!prefs.backgroundPlay) mpv?.setPropertyBoolean("pause", true) }
+    override fun onDestroy() { saveCurrentProgress(); handler.removeCallbacks(sleepRunnable); handler.removeCallbacks(sleepTick); getSystemService(android.app.NotificationManager::class.java).cancel(42); slideshow?.let{handler.removeCallbacks(it)}; handler.removeCallbacks(progress); mpv?.removeObserver(this); mpv?.destroy(); mpv=null; super.onDestroy() }
     override fun eventProperty(name: String) {}
     override fun eventProperty(name: String, value: Long) {}
     override fun eventProperty(name: String, value: Double) {}
@@ -427,7 +433,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         if (name == "eof-reached" && value && !eofGuard) { eofGuard = true; runOnUiThread { onVideoEnded() } }
         if (name == "eof-reached" && !value) eofGuard = false
     }
-    private fun onVideoEnded() {
+    private fun onVideoEnded() { prefs.markWatched(paths[index]);
         if (sleepEndOfVideo) { sleepRunnable.run(); return }
         when (repeatMode) { 2, 3 -> move(1); else -> { b.btnPlay.setImageResource(R.drawable.ic_play); prefs.markWatched(paths[index]) } }
     }
