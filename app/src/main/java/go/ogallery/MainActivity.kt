@@ -34,7 +34,6 @@ class MainActivity : AppCompatActivity() {
     private var savedScroll: android.os.Parcelable? = null
     private val pool = Executors.newFixedThreadPool(3)
     private val qualityCache = mutableMapOf<String,String>()
-    private val subtitleCache = mutableMapOf<String,String>()
 
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
@@ -448,34 +447,26 @@ class MainActivity : AppCompatActivity() {
                 val mb = v.size / 1024.0 / 1024.0
                 val date = java.text.SimpleDateFormat("d MMM", java.util.Locale.ENGLISH).format(java.util.Date(v.date * 1000))
                 h.bind.meta.text = "%.1f MB  •  %s".format(mb, date)
-                h.bind.thumb.setImageBitmap(null); thumb(v, h.bind.thumb); bindBadges(v, h.bind.quality, h.bind.subtitle)
+                h.bind.thumb.setImageBitmap(null); thumb(v, h.bind.thumb); bindBadges(v, h.bind.quality)
                 h.bind.root.setOnClickListener { play(items, i) }
                 h.bind.root.setOnLongClickListener { longPressVideo(v); true }
             } else if (h is H) {
                 h.bind.name.text = v.name
                 h.bind.count.text = ""; h.bind.duration.text = dur
-                h.bind.thumb.setImageBitmap(null); thumb(v, h.bind.thumb); bindBadges(v, h.bind.quality, h.bind.subtitle); bindBadges(v, h.bind.quality, h.bind.subtitle)
+                h.bind.thumb.setImageBitmap(null); thumb(v, h.bind.thumb); bindBadges(v, h.bind.quality); bindBadges(v, h.bind.quality)
                 h.bind.root.setOnClickListener { play(items, i) }
                 h.bind.root.setOnLongClickListener { longPressVideo(v); true }
             }
         }
     }
 
-    private fun bindBadges(v: Video, q: TextView, s: TextView) {
-        q.visibility = View.GONE; s.visibility = View.GONE
-        val cachedQ = qualityCache[v.path]; val cachedS = subtitleCache[v.path]
+    private fun bindBadges(v: Video, q: TextView) {
         if (cachedQ != null) { q.text = cachedQ; q.visibility = if (cachedQ.isEmpty()) View.GONE else View.VISIBLE }
-        if (cachedS != null) { s.text = cachedS; s.visibility = if (cachedS.isEmpty()) View.GONE else View.VISIBLE }
-        if (cachedQ == null || cachedS == null) pool.execute {
             var quality = ""
             try { val r = android.media.MediaMetadataRetriever(); r.setDataSource(v.path)
                 val h = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
                 quality = when { h >= 2000 -> "4K"; h >= 1000 -> "1080p"; h >= 700 -> "720p"; h >= 460 -> "480p"; h > 0 -> h.toString() + "p"; else -> "" }
                 r.release() } catch (_: Exception) {}
-            val base = v.path.substringBeforeLast('.')
-            val sub = listOf("vtt","srt","ass","ssa").firstOrNull { java.io.File(base + "." + it).exists() }?.uppercase() ?: ""
-            qualityCache[v.path] = quality; subtitleCache[v.path] = sub
-            runOnUiThread { q.text = quality; q.visibility = if (quality.isEmpty()) View.GONE else View.VISIBLE; s.text = sub; s.visibility = if (sub.isEmpty()) View.GONE else View.VISIBLE }
         }
     }
     private fun longPressVideo(v: Video) {
