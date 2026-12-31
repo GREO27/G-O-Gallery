@@ -25,6 +25,12 @@ class Prefs(c: Context) {
     var subBoldSize: Int get() = p.getInt("subBoldSize", 1); set(v) = p.edit().putInt("subBoldSize", v).apply()
     var subOutlineSize: Int get() = p.getInt("subOutlineSize", 2); set(v) = p.edit().putInt("subOutlineSize", v).apply()
     var tapSide: Boolean get() = p.getBoolean("tapSide", false); set(v) = p.edit().putBoolean("tapSide", v).apply()
+    var resumeLastPlaying: Boolean get() = p.getBoolean("resumeLastPlaying", false); set(v) = p.edit().putBoolean("resumeLastPlaying", v).apply()
+    fun saveProgress(path: String, posMs: Long, durMs: Long) { p.edit().putLong("pos:$path", posMs).putLong("dur:$path", durMs).apply() }
+    fun getPos(path: String) = p.getLong("pos:$path", 0L)
+    fun getDur(path: String) = p.getLong("dur:$path", 0L)
+    fun markWatched(path: String) { p.edit().putBoolean("watched:$path", true).putLong("pos:$path", 0L).apply() }
+    fun isWatched(path: String) = p.getBoolean("watched:$path", false)
     var swipeVolumeBrightness: Boolean get() = p.getBoolean("swipeVolumeBrightness", true); set(v) = p.edit().putBoolean("swipeVolumeBrightness", v).apply()
     var swipeRefresh: Boolean get() = p.getBoolean("swipeRefresh", true); set(v) = p.edit().putBoolean("swipeRefresh", v).apply()
     var hiddenThumbFolders: String get() = p.getString("hiddenThumbFolders", "") ?: ""; set(v) = p.edit().putString("hiddenThumbFolders", v).apply()

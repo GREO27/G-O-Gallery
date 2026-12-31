@@ -332,6 +332,7 @@ class MainActivity : AppCompatActivity() {
         sw("Hide fade effect", prefs.hideFade) { prefs.hideFade = it }
         sw("Hold sides for 2x", prefs.holdSpeed) { prefs.holdSpeed = it }
         sw("Tap sides for next/prev", prefs.tapSide) { prefs.tapSide = it }
+        sw("Resume last playing", prefs.resumeLastPlaying) { prefs.resumeLastPlaying = it; load() }
         sw("Swipe volume & brightness", prefs.swipeVolumeBrightness) { prefs.swipeVolumeBrightness = it }
         divider()
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Settings").setView(ScrollView(this).apply { addView(layout) }).setPositiveButton("Oke", null).show()
@@ -440,7 +441,7 @@ class MainActivity : AppCompatActivity() {
             val sec = v.duration / 1000
             val dur = if (sec > 0) "%d:%02d".format(sec / 60, sec % 60) else ""
             if (h is HL) {
-                h.bind.name.text = v.name
+                h.bind.name.text = (if (prefs.isWatched(video.path)) "Watched • " else "Unwatched • ") + v.name
                 h.bind.duration.text = dur
                 val mb = v.size / 1024.0 / 1024.0
                 val date = java.text.SimpleDateFormat("d MMM", java.util.Locale.ENGLISH).format(java.util.Date(v.date * 1000))

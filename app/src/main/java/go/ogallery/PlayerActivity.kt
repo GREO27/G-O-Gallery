@@ -366,6 +366,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         } catch (e: Exception) { runOnUiThread { toast("Failed: ${e.message}") } } }.start()
     }
     private fun toggleBars() {
+        listOf(b.topBar, b.bottomBar, b.scrimTopView).forEach { it.animate().cancel() }
         barsVisible = !barsVisible; val v = if (barsVisible) View.VISIBLE else View.GONE
         b.topBar.visibility = v; b.bottomBar.visibility = v
         b.scrimTopView.visibility = if (prefs.hideFade) View.GONE else v
@@ -416,7 +417,8 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             .build()
         try { nm.notify(42,n) } catch (_: Exception) {}
     }
-    override fun onPause() { super.onPause(); if (!prefs.backgroundPlay) mpv?.setPropertyBoolean("pause", true) }
+    override fun onPause() {
+        runCatching { val pos = ((mpv?.getPropertyDouble("time-pos") ?: 0.0) * 1000).toLong(); val dur = ((mpv?.getPropertyDouble("duration") ?: 0.0) * 1000).toLong(); if (dur > 0) prefs.saveProgress(paths[index], pos, dur) } super.onPause(); if (!prefs.backgroundPlay) mpv?.setPropertyBoolean("pause", true) }
     override fun onDestroy() { handler.removeCallbacks(sleepRunnable); handler.removeCallbacks(sleepTick); getSystemService(android.app.NotificationManager::class.java).cancel(42); slideshow?.let{handler.removeCallbacks(it)}; handler.removeCallbacks(progress); mpv?.removeObserver(this); mpv?.destroy(); mpv=null; super.onDestroy() }
     override fun eventProperty(name: String) {}
     override fun eventProperty(name: String, value: Long) {}
@@ -427,7 +429,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     }
     private fun onVideoEnded() {
         if (sleepEndOfVideo) { sleepRunnable.run(); return }
-        when (repeatMode) { 2, 3 -> move(1) }
+        when (repeatMode) { 2, 3 -> move(1); else -> { b.btnPlay.setImageResource(R.drawable.ic_play); prefs.markWatched(paths[index]) } }
     }
     override fun eventProperty(name: String, value: String) {
         if (name == "sub-text") runOnUiThread {
