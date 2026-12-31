@@ -5,7 +5,7 @@
             <EditText android:id="@+id/search" android:hint="Search folders" android:background="@null" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:paddingStart="12dp" android:singleLine="true" android:textSize="16sp"/>
             <ImageButton android:id="@+id/btnShorts" android:layout_width="48dp" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless" android:padding="12dp" android:src="@drawable/ic_shorts" android:contentDescription="Shorts"/>
             <ImageButton android:id="@+id/btnAll" android:layout_width="48dp" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless" android:padding="12dp" android:src="@drawable/ic_grid" android:contentDescription="All videos"/>
-            <ImageButton android:id="@+id/btnMenu" android:layout_width="48dp" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless" android:padding="12dp" android:src="@drawable/ic_more" android:contentDescription="More options"/>
+            <ImageButton android:id="@+id/btnMenu" android:layout_width="48dp" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless" android:padding="12dp" android:src="@drawable/ic_more" android:tint="?attr/colorOnSurface" android:contentDescription="More options"/>
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
     <TextView android:id="@+id/title" android:textSize="18sp" android:textStyle="bold" android:padding="8dp" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone"/>

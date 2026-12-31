@@ -26,7 +26,7 @@ class DoomscrollActivity : AppCompatActivity() {
     private val textures = mutableMapOf<Int, SurfaceTexture>()
     private val handler = Handler(Looper.getMainLooper())
     private val progress = object : Runnable { override fun run() {
-        val mpv = pool[current]
+        val mpv = pool[current % 3]
         val pos = mpv?.getPropertyDouble("time-pos") ?: 0.0; val dur = mpv?.getPropertyDouble("duration") ?: 0.0
         if (dur > 0) durations[current] = dur
         if (dur > 0) b.seek.progress = (pos * 1000 / dur).toInt()
@@ -58,20 +58,20 @@ class DoomscrollActivity : AppCompatActivity() {
             override fun onBindViewHolder(h: Holder, i: Int) {
                 h.vb.texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                     override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, ht: Int) {
-                        if (textures[i] != st) { pool[i]?.detachSurface(); surfaces.remove(i)?.release() }
+                        if (textures[i] != st) { pool[i % 3]?.detachSurface(); surfaces.remove(i)?.release() }
                         val surface = if (textures[i] == st && surfaces[i]?.isValid == true) surfaces[i]!! else Surface(st)
                         textures[i] = st; surfaces[i] = surface
                         playerFor(i).attachSurface(surface)
                         playerFor(i).setPropertyString("android-surface-size", "${w}x$ht")
-                        val wasLoaded = loadedPaths[i] == paths[i]
+                        val wasLoaded = loadedPaths[i % 3] == paths[i]
                         load(i, i == current)
                         if (wasLoaded) playerFor(i).command(arrayOf("seek", "0", "relative+exact"))
                     }
                     override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, ht: Int) {
-                        pool[i]?.setPropertyString("android-surface-size", "${w}x$ht")
+                        pool[i % 3]?.setPropertyString("android-surface-size", "${w}x$ht")
                     }
                     override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-                        pool[i]?.setPropertyBoolean("pause", true); pool[i]?.detachSurface()
+                        pool[i % 3]?.setPropertyBoolean("pause", true); pool[i % 3]?.detachSurface()
                         surfaces.remove(i)?.release(); textures.remove(i); return true
                     }
                     override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
@@ -83,28 +83,30 @@ class DoomscrollActivity : AppCompatActivity() {
             }
             override fun onViewRecycled(h: Holder) {
                 val i = h.bindingAdapterPosition
-                if (i >= 0) { pool[i]?.setPropertyBoolean("pause", true); pool[i]?.detachSurface() }
+                if (i >= 0) { pool[i % 3]?.setPropertyBoolean("pause", true); pool[i % 3]?.detachSurface() }
             }
         }
         val snap = PagerSnapHelper(); snap.attachToRecyclerView(b.pager)
         b.pager.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(rv: RecyclerView, newState: Int) {
-                if (newState == RecyclerView.SCROLL_STATE_IDLE) handler.postDelayed({
-                    pool.keys.filter { kotlin.math.abs(it - current) > 1 }.forEach { pool.remove(it)?.destroy(); loadedPaths.remove(it) }
-                }, 400)
+                if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                    val lm = rv.layoutManager as LinearLayoutManager
+                    val pos = lm.findFirstCompletelyVisibleItemPosition()
+                    if (pos >= 0 && pos != current) activate(pos)
+                }
             }
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
                 val lm = rv.layoutManager as LinearLayoutManager
                 for (pos in lm.findFirstVisibleItemPosition()..lm.findLastVisibleItemPosition()) {
                     val child = lm.findViewByPosition(pos) ?: continue
                     val visible = minOf(child.bottom, rv.height) - maxOf(child.top, 0)
-                    if (visible > 0.55f * rv.height && pos != current) activate(pos)
+                    if (visible > 0.55f * rv.height && pos != current && kotlin.math.abs(pos - current) == 1) activate(pos)
                 }
             }
         })
         b.btnBack.setOnClickListener { finish() }
         b.btnPlayPause.setOnClickListener {
-            val mpv = pool[current]; val paused = mpv?.getPropertyBoolean("pause") ?: false
+            val mpv = pool[current % 3]; val paused = mpv?.getPropertyBoolean("pause") ?: false
             mpv?.setPropertyBoolean("pause", !paused)
             b.btnPlayPause.setImageResource(if (paused) R.drawable.ic_pause else R.drawable.ic_play)
         }
@@ -116,7 +118,7 @@ class DoomscrollActivity : AppCompatActivity() {
         }
         b.seek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: android.widget.SeekBar?, p: Int, fromUser: Boolean) {
-                if (fromUser) { val dur = pool[current]?.getPropertyDouble("duration") ?: 0.0; pool[current]?.setPropertyDouble("time-pos", dur * p / 1000) }
+                if (fromUser) { val dur = pool[current % 3]?.getPropertyDouble("duration") ?: 0.0; pool[current % 3]?.setPropertyDouble("time-pos", dur * p / 1000) }
             }
             override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
             override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
@@ -154,7 +156,7 @@ class DoomscrollActivity : AppCompatActivity() {
     }
     override fun onResume() { super.onResume(); immersive(); handler.post(progress) }
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) { immersive(); b.root.post { immersive() } } }
-    private fun playerFor(i: Int): MPVLib = pool.getOrPut(i) {
+    private fun playerFor(i: Int): MPVLib = pool.getOrPut(i % 3) {
         MPVLib.create(this)!!.apply {
             setOptionString("ao","audiotrack,opensles"); setOptionString("vo","gpu"); setOptionString("gpu-context","android")
             setOptionString("hwdec","mediacodec"); setOptionString("loop-file","inf")
@@ -171,12 +173,12 @@ class DoomscrollActivity : AppCompatActivity() {
     private fun load(i: Int, play: Boolean) {
         val mpv = playerFor(i)
 
-        if (loadedPaths[i] != paths[i]) { mpv.command(arrayOf("loadfile", paths[i], "replace")); loadedPaths[i] = paths[i] }
+        if (loadedPaths[i % 3] != paths[i]) { mpv.command(arrayOf("loadfile", paths[i], "replace")); loadedPaths[i % 3] = paths[i] }
         mpv.setPropertyString("mute", if (muted) "yes" else "no"); mpv.setPropertyDouble("volume", 100.0)
         mpv.setPropertyBoolean("pause", !play)
     }
     private fun activate(pos: Int) {
-        pool[current]?.setPropertyBoolean("pause", true); pool[current]?.setPropertyString("mute", "yes"); val old = pool[current]; handler.postDelayed({ mpvExec.execute { old?.command(arrayOf("seek", "0", "absolute+keyframes")) } }, 250)
+        pool[current % 3]?.setPropertyBoolean("pause", true); pool[current % 3]?.setPropertyString("mute", "yes"); val old = pool[current % 3]; handler.postDelayed({ mpvExec.execute { old?.command(arrayOf("seek", "0", "absolute+keyframes")) } }, 250)
         current = pos
         b.title.text = File(paths[current]).nameWithoutExtension
         val mpv = playerFor(current)

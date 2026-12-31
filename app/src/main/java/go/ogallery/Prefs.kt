@@ -25,6 +25,7 @@ class Prefs(c: Context) {
     var subBoldSize: Int get() = p.getInt("subBoldSize", 1); set(v) = p.edit().putInt("subBoldSize", v).apply()
     var subOutlineSize: Int get() = p.getInt("subOutlineSize", 2); set(v) = p.edit().putInt("subOutlineSize", v).apply()
     var tapSide: Boolean get() = p.getBoolean("tapSide", false); set(v) = p.edit().putBoolean("tapSide", v).apply()
+    var swipeVolumeBrightness: Boolean get() = p.getBoolean("swipeVolumeBrightness", true); set(v) = p.edit().putBoolean("swipeVolumeBrightness", v).apply()
     var swipeRefresh: Boolean get() = p.getBoolean("swipeRefresh", true); set(v) = p.edit().putBoolean("swipeRefresh", v).apply()
     var hiddenThumbFolders: String get() = p.getString("hiddenThumbFolders", "") ?: ""; set(v) = p.edit().putString("hiddenThumbFolders", v).apply()
     var folderOrder: String get() = p.getString("folderOrder", "") ?: ""; set(v) = p.edit().putString("folderOrder", v).apply()

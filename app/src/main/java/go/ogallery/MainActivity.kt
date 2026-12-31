@@ -55,6 +55,8 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(s)
         b = ActivityMainBinding.inflate(layoutInflater)
         setContentView(b.root)
+        val isDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        androidx.core.view.WindowInsetsControllerCompat(window, window.decorView).apply { isAppearanceLightStatusBars = !isDark; isAppearanceLightNavigationBars = !isDark }
         prefs = Prefs(this)
         b.grid.layoutManager = GridLayoutManager(this, prefs.columns)
         var downY = 0f; var pulled = false
@@ -240,7 +242,7 @@ class MainActivity : AppCompatActivity() {
         val menu = PopupMenu(this, anchor)
         menu.menu.add("Sort by"); menu.menu.add("Change view type"); menu.menu.add("Refresh")
         if (current != null) menu.menu.add("Hide folder thumbnail: " + if (prefs.hiddenThumbFolders.lines().contains(current!!.path)) "On" else "Off")
-        menu.menu.add("Settings"); menu.menu.add("About")
+        menu.menu.add("Settings")
         menu.setOnMenuItemClickListener {
             when (it.title) {
                 "Sort by" -> {
@@ -287,7 +289,6 @@ class MainActivity : AppCompatActivity() {
                 }
                 "Refresh" -> load()
                 "Settings" -> showSettings()
-                "About" -> showAbout()
             }
             true
         }
@@ -320,7 +321,9 @@ class MainActivity : AppCompatActivity() {
         }) }
         row("Theme", arrayOf("System", "Light", "Dark")[prefs.theme]) { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Theme").setSingleChoiceItems(arrayOf("System","Light","Dark"), prefs.theme) { d, j -> prefs.theme = j; androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(when(j){1->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO;2->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES;else->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM}); d.dismiss() }.show() }
         row("Home screen", if (prefs.homeAll) "All media" else "Folders") { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Home screen").setSingleChoiceItems(arrayOf("Folders","All media"), if (prefs.homeAll) 1 else 0) { d, j -> prefs.homeAll = j == 1; d.dismiss(); load() }.show() }
+        row("Sort", arrayOf("Date", "Name", "Size", "Duration")[prefs.sort]) { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Sort").setSingleChoiceItems(arrayOf("Date","Name","Size","Duration"), prefs.sort) { d, i -> prefs.sort = i; prefs.folderSorts = ""; prefs.folderOrder = ""; d.dismiss(); load() }.show() }
         divider()
+        row("Decoder bawaan", when(prefs.defaultDecoder){"hw"->"HW";"sw"->"SW";else->"HW+"}) { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Decoder bawaan").setSingleChoiceItems(arrayOf("HW","HW+","SW"), listOf("hw","hw_plus","sw").indexOf(prefs.defaultDecoder)) { d, j -> prefs.defaultDecoder = listOf("hw","hw_plus","sw")[j]; d.dismiss() }.show() }
         row("Double tap seek", prefs.tapSeconds.toString() + " seconds") { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Double tap seek").setSingleChoiceItems(arrayOf("5","10","15","30","60"), 0) { d, j -> prefs.tapSeconds = listOf(5,10,15,30,60)[j]; d.dismiss() }.show() }
         divider()
         sw("Immersive view", prefs.immersive) { prefs.immersive = it }
@@ -328,11 +331,9 @@ class MainActivity : AppCompatActivity() {
         sw("Hide fade effect", prefs.hideFade) { prefs.hideFade = it }
         sw("Hold sides for 2x", prefs.holdSpeed) { prefs.holdSpeed = it }
         sw("Tap sides for next/prev", prefs.tapSide) { prefs.tapSide = it }
+        sw("Swipe volume & brightness", prefs.swipeVolumeBrightness) { prefs.swipeVolumeBrightness = it }
         sw("Swipe down to refresh", prefs.swipeRefresh) { prefs.swipeRefresh = it }
         divider()
-        row("Default sort", arrayOf("Date", "Name", "Size", "Duration")[prefs.sort]) { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Default sort").setSingleChoiceItems(arrayOf("Date","Name","Size","Duration"), prefs.sort) { d, i -> prefs.sort = i; prefs.folderSorts = ""; prefs.folderOrder = ""; d.dismiss(); load() }.show() }
-        row("Decoder bawaan", when(prefs.defaultDecoder){"hw"->"HW";"sw"->"SW";else->"HW+"}) { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Decoder bawaan").setSingleChoiceItems(arrayOf("HW","HW+","SW"), listOf("hw","hw_plus","sw").indexOf(prefs.defaultDecoder)) { d, j -> prefs.defaultDecoder = listOf("hw","hw_plus","sw")[j]; d.dismiss() }.show() }
-        row("Refresh files") { load() }
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Settings").setView(ScrollView(this).apply { addView(layout) }).setPositiveButton("Oke", null).show()
     }
     private fun showAbout() {

@@ -29,6 +29,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     private var aspectMode = 0
     private var decoderMode: String? = null
     private var externalSub: String? = null; private var currentSubCodec = ""; private var savedPortraitTopInset = 0
+    private val hideToastRunnable = Runnable { b.seekToast.animate().cancel(); b.seekToast.animate().alpha(0f).setDuration(100L).withEndAction { b.seekToast.visibility = View.GONE }.start() }
     private var fontPath: String? = null
     private var muted = false
     private var slideshow: Runnable? = null
@@ -194,9 +195,9 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
                     }; true }
                 MotionEvent.ACTION_MOVE -> {
                     val dy = downY - e.y
-                    if (kotlin.math.abs(dy) > 80) {
-                        if (e.x > v.width / 2) audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, if (dy > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, 0)
-                        else { val lp = window.attributes; lp.screenBrightness = (lp.screenBrightness + if (dy > 0) 0.05f else -0.05f).coerceIn(0.01f, 1f); window.attributes = lp }
+                    if (prefs.swipeVolumeBrightness && kotlin.math.abs(dy) > 80) {
+                        if (e.x > v.width / 2) { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, if (dy > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, 0); toast("Volume " + (audio.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)) + "%") }
+                        else { val lp = window.attributes; lp.screenBrightness = (lp.screenBrightness + if (dy > 0) 0.05f else -0.05f).coerceIn(0.01f, 1f); window.attributes = lp; toast("Brightness " + (lp.screenBrightness * 100).toInt() + "%") }
                         downY = e.y
                     }; true }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -384,6 +385,11 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         }
     }
     override fun event(eventId: Int) { runOnUiThread { if (mpv?.getPropertyBoolean("eof-reached") == true) when(repeatMode){2->move(1);3->{index=paths.indices.random();loadCurrent()}} } }
-    private fun toast(msg: String) { b.seekToast.text=msg; b.seekToast.visibility=View.VISIBLE; handler.postDelayed({b.seekToast.visibility=View.GONE},400) }
+    private fun toast(msg: String) {
+        handler.removeCallbacks(hideToastRunnable); b.seekToast.animate().cancel(); b.seekToast.text = msg
+        if (b.seekToast.visibility != View.VISIBLE) { b.seekToast.alpha = 0f; b.seekToast.visibility = View.VISIBLE; b.seekToast.animate().alpha(1f).setDuration(100L).start() }
+        else b.seekToast.alpha = 1f
+        handler.postDelayed(hideToastRunnable, 500L)
+    },400) }
     private fun fmt(ms: Long): String { val s=ms/1000; return "%02d:%02d".format(s/60,s%60) }
 }
