@@ -193,22 +193,26 @@ class MainActivity : AppCompatActivity() {
         map[path] = mode.toString()
         prefs.folderSorts = map.entries.joinToString("\n") { it.key + "\t" + it.value }
     }
-    private fun sortVideos(v: List<Video>, mode: Int = prefs.sort) = when (mode) {
-        1 -> v.sortedBy { it.name.lowercase() }
-        2 -> v.sortedByDescending { it.size }
-        3 -> v.sortedByDescending { it.duration }
-        else -> v.sortedByDescending { it.date }
+    private fun sortVideos(v: List<Video>, mode: Int = prefs.sort): List<Video> {
+        val sorted = when (mode) {
+            1 -> v.sortedBy { it.name.lowercase() }
+            2 -> v.sortedByDescending { it.size }
+            3 -> v.sortedByDescending { it.duration }
+            else -> v.sortedByDescending { it.date }
+        }
+        return if (prefs.sortAsc) sorted.reversed() else sorted
     }
 
     private fun sortFolders(f: List<Folder>): List<Folder> {
         val order = prefs.folderOrder.lines().filter { it.isNotEmpty() }
         if (order.isNotEmpty()) return f.sortedWith(compareBy({ order.indexOf(it.path).let { i -> if (i < 0) Int.MAX_VALUE else i } }, { it.name.lowercase() }))
-        return when (prefs.sort) {
+        val sorted = when (prefs.sort) {
         1 -> f.sortedBy { it.name.lowercase() }
         2 -> f.sortedByDescending { folder -> folder.videos.sumOf { it.size } }
         3 -> f.sortedByDescending { folder -> folder.videos.sumOf { it.duration } }
         else -> f.sortedByDescending { folder -> folder.videos.maxOfOrNull { it.date } ?: 0 }
         }
+        return if (prefs.sortAsc) sorted.reversed() else sorted
     }
 
     private fun filter(q: String) {
