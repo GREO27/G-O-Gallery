@@ -37,11 +37,29 @@ class DoomscrollActivity : AppCompatActivity() {
         if (dur > 0) b.seek.progress = (pos * 1000 / dur).toInt()
         b.time.text = fmt(pos) + " / " + fmt(dur)
         val nowMs = System.currentTimeMillis()
-        if (mpv?.getPropertyBoolean("pause") == false && pos > 0.5 && lastFrameUpdateMs > 0 && nowMs - lastFrameUpdateMs > 700 && nowMs - lastRecoverMs > 1500) {
-            lastRecoverMs = nowMs; val tv = (b.pager.findViewHolderForAdapterPosition(current) as? Holder)?.vb?.texture; mpvExec.execute { if (tv != null) mpv.setPropertyString("android-surface-size", "${tv.width}x${tv.height}"); mpv.command(arrayOf("seek","0","relative+exact")) }
+        if (mpv?.getPropertyBoolean("pause") == false && pos > 1.0 && lastFrameUpdateMs > 0 && nowMs - lastFrameUpdateMs > 1800 && nowMs - lastRecoverMs > 3000) {
+            lastRecoverMs = nowMs; val tv = (b.pager.findViewHolderForAdapterPosition(current) as? Holder)?.vb?.texture; val w = tv?.width ?: 0; val h = tv?.height ?: 0; mpvExec.execute { if (w > 0 && h > 0) mpv.setPropertyString("android-surface-size", "${w}x$h"); mpv.command(arrayOf("seek","0","relative+exact")) }
         }
         handler.postDelayed(this, 500)
     } }
+    private fun attachFor(i: Int, surface: Surface, w: Int, h: Int) {
+        val slot = i % maxSlots
+        if (maxSlots == 1 && i != current) return
+        val owner = slotOwner[slot]
+        if (owner != null && owner != i && i != current) return
+        val mpv = playerFor(i)
+        if (owner != i) { mpv.detachSurface(); slotOwner[slot] = i }
+        mpv.attachSurface(surface)
+        if (w > 0 && h > 0) mpv.setPropertyString("android-surface-size", "${w}x$h")
+    }
+    private fun detachIfOwner(i: Int) {
+        val slot = i % maxSlots
+        if (slotOwner[slot] != i) return
+        if (maxSlots == 1 && i == current) return
+        pool[slot]?.setPropertyBoolean("pause", true)
+        pool[slot]?.detachSurface()
+        slotOwner.remove(slot)
+    }
     inner class Holder(val vb: ItemDoomscrollVideoBinding) : RecyclerView.ViewHolder(vb.root)
     override fun onCreate(s: Bundle?) {
         super.onCreate(s); b = ActivityDoomscrollBinding.inflate(layoutInflater); setContentView(b.root)
@@ -59,7 +77,7 @@ class DoomscrollActivity : AppCompatActivity() {
         b.pager.layoutManager = object : LinearLayoutManager(this) {
             override fun calculateExtraLayoutSpace(state: RecyclerView.State, extraLayoutSpace: IntArray) {
                 val h = if (b.pager.height > 0) b.pager.height else resources.displayMetrics.heightPixels
-                extraLayoutSpace[0] = h; extraLayoutSpace[1] = h
+                if (maxSlots == 1) { extraLayoutSpace[0] = 0; extraLayoutSpace[1] = 0 } else { extraLayoutSpace[0] = h; extraLayoutSpace[1] = h }
             }
         }; b.pager.setItemViewCacheSize(if (android.os.Build.VERSION.SDK_INT <= 27) 1 else 2)
         b.pager.adapter = object : RecyclerView.Adapter<Holder>() {
@@ -72,32 +90,34 @@ class DoomscrollActivity : AppCompatActivity() {
             override fun onBindViewHolder(h: Holder, i: Int) {
                 h.vb.texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                     override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, ht: Int) {
-                        if (textures[i] != st) { pool[i % maxSlots]?.detachSurface(); surfaces.remove(i)?.release() }
+                        if (textures[i] != st) { surfaces.remove(i)?.release() }
                         val surface = if (textures[i] == st && surfaces[i]?.isValid == true) surfaces[i]!! else Surface(st)
                         textures[i] = st; surfaces[i] = surface
-                        playerFor(i).attachSurface(surface)
-                        playerFor(i).setPropertyString("android-surface-size", "${w}x$ht")
-                        val wasLoaded = loadedPaths[i % maxSlots] == paths[i]
+                        if (maxSlots == 1 && i != current) return
+                        attachFor(i, surface, w, ht)
                         load(i, i == current)
-                        if (wasLoaded) playerFor(i).command(arrayOf("seek", "0", "relative+exact"))
                     }
                     override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, ht: Int) {
-                        pool[i % maxSlots]?.setPropertyString("android-surface-size", "${w}x$ht")
+                        if (slotOwner[i % maxSlots] == i) pool[i % maxSlots]?.setPropertyString("android-surface-size", "${w}x$ht")
                     }
                     override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-                        pool[i % maxSlots]?.setPropertyBoolean("pause", true); pool[i % maxSlots]?.detachSurface()
+                        detachIfOwner(i)
                         surfaces.remove(i)?.release(); textures.remove(i); return true
                     }
                     override fun onSurfaceTextureUpdated(st: SurfaceTexture) { if (i == current) lastFrameUpdateMs = System.currentTimeMillis() }
                 }
-                if (h.vb.texture.isAvailable) {
-                    val surface = Surface(h.vb.texture.surfaceTexture); surfaces[i] = surface
-                    playerFor(i).attachSurface(surface); load(i, i == current)
+                if (h.vb.texture.isAvailable && !(maxSlots == 1 && i != current)) {
+                    val st = h.vb.texture.surfaceTexture!!
+                    if (textures[i] != st) surfaces.remove(i)?.release()
+                    val surface = if (textures[i] == st && surfaces[i]?.isValid == true) surfaces[i]!! else Surface(st)
+                    textures[i] = st; surfaces[i] = surface
+                    attachFor(i, surface, h.vb.texture.width, h.vb.texture.height)
+                    load(i, i == current)
                 }
             }
             override fun onViewRecycled(h: Holder) {
                 val i = h.bindingAdapterPosition
-                if (i >= 0) { pool[i % maxSlots]?.setPropertyBoolean("pause", true); pool[i % maxSlots]?.detachSurface() }
+                if (i >= 0) detachIfOwner(i)
             }
         }
         val snap = PagerSnapHelper(); snap.attachToRecyclerView(b.pager)
@@ -177,7 +197,7 @@ class DoomscrollActivity : AppCompatActivity() {
             setOptionString("vd-lavc-fast","yes"); setOptionString("cache","no"); setOptionString("demuxer-readahead-secs","1"); setOptionString("demuxer-max-bytes","8MiB"); setOptionString("demuxer-max-back-bytes","4MiB")
             setOptionString("hr-seek","no"); setOptionString("hr-seek-framedrop","yes")
             setOptionString("demuxer-lavf-probesize","65536"); setOptionString("demuxer-lavf-analyzeduration","0.5")
-            setOptionString("audio-buffer","0.1"); setOptionString("video-sync","audio")
+            setOptionString("audio-buffer", if (Build.VERSION.SDK_INT <= 27) "0.25" else "0.1"); setOptionString("video-sync","audio")
             setOptionString("scale","bilinear"); setOptionString("dscale","bilinear"); setOptionString("cscale","bilinear")
             setOptionString("correct-downscaling","no"); setOptionString("linear-downscaling","no")
             setOptionString("sigmoid-upscaling","no"); setOptionString("deband","no"); setOptionString("interpolation","no")
@@ -194,22 +214,36 @@ class DoomscrollActivity : AppCompatActivity() {
     }
     private fun activate(pos: Int) = synchronized(slotLock) { activateLocked(pos) }
     private fun activateLocked(pos: Int) {
-        pool[current % maxSlots]?.setPropertyBoolean("pause", true); pool[current % maxSlots]?.setPropertyString("mute", "yes"); val old = pool[current % maxSlots]; handler.postDelayed({ mpvExec.execute { old?.command(arrayOf("seek", "0", "absolute+keyframes")) } }, 250)
-        current = pos
+        val prev = current
+        if (maxSlots > 1 && prev != pos && slotOwner[prev % maxSlots] == prev) {
+            pool[prev % maxSlots]?.setPropertyBoolean("pause", true)
+            pool[prev % maxSlots]?.setPropertyString("mute", "yes")
+            pool[prev % maxSlots]?.command(arrayOf("seek", "0", "absolute+keyframes"))
+        }
+        current = pos; lastFrameUpdateMs = 0L
         b.title.text = File(paths[current]).nameWithoutExtension
+        val tv = (b.pager.findViewHolderForAdapterPosition(pos) as? Holder)?.vb?.texture
+        if (surfaces[pos]?.isValid == true) {
+            attachFor(pos, surfaces[pos]!!, tv?.width ?: 0, tv?.height ?: 0); load(pos, true)
+        } else if (tv?.isAvailable == true) {
+            val st = tv.surfaceTexture!!
+            textures[pos] = st; surfaces[pos] = Surface(st)
+            attachFor(pos, surfaces[pos]!!, tv.width, tv.height); load(pos, true)
+        }
         val mpv = playerFor(current)
-        mpv.setPropertyString("mute", if (muted) "yes" else "no"); mpv.setPropertyDouble("volume", 100.0)
-        mpv.setPropertyBoolean("pause", false); b.seek.progress = 0; b.time.text = "00:00 / " + fmt(durations[current] ?: 0.0)
+        mpv.setPropertyDouble("volume", 100.0)
+        mpv.setPropertyString("mute", if (muted) "yes" else "no")
+        mpv.setPropertyBoolean("pause", false); b.seek.progress = 0
+        b.time.text = "00:00 / " + fmt(durations[current] ?: 0.0)
         b.btnPlayPause.setImageResource(R.drawable.ic_pause)
-        
     }
     private fun go(pos: Int) { if (pos in paths.indices) b.pager.smoothScrollToPosition(pos) }
     private fun fmt(sec: Double): String { val s = sec.toLong(); return "%02d:%02d".format(s/60,s%60) }
     override fun onPause() { super.onPause(); handler.removeCallbacks(progress); pool.values.forEach { it.setPropertyBoolean("pause", true) } }
     override fun onDestroy() {
-        handler.removeCallbacks(progress)
+        handler.removeCallbacksAndMessages(null); mpvExec.shutdownNow()
         pool.values.forEach { it.detachSurface(); it.destroy() }; pool.clear(); loadedPaths.clear(); textures.clear()
-        surfaces.values.forEach { it.release() }; surfaces.clear(); mpvExec.shutdown()
+        surfaces.values.forEach { it.release() }; surfaces.clear()
         super.onDestroy()
     }
 }
