@@ -281,7 +281,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         val isLand = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         if (isLand && android.os.Build.VERSION.SDK_INT < 30) d.window?.setFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         d.show()
-        if (isLand && android.os.Build.VERSION.SDK_INT < 30) { @Suppress("DEPRECATION") d.window?.decorView?.systemUiVisibility = window.decorView.systemUiVisibility; d.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) }
+        if (isLand && android.os.Build.VERSION.SDK_INT < 30) { d.window?.decorView?.systemUiVisibility = window.decorView.systemUiVisibility; d.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) }
         d.setOnDismissListener { window.decorView.postDelayed({ applyImmersive() }, 80L) }
         return d
     }

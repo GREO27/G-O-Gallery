@@ -334,14 +334,6 @@ class MainActivity : AppCompatActivity() {
                 "Settings" -> showSettings()
             }
     }
-    private fun unusedMenu() {
-        try {
-            val f = menu.javaClass.getDeclaredField("mPopup"); f.isAccessible = true
-            val popup = f.get(menu); val lf = popup.javaClass.getDeclaredField("mDropDownList"); lf.isAccessible = true
-            val list = lf.get(popup) as android.widget.ListView
-            list.clipToOutline = true; list.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-        } catch (_: Exception) {}
-    }
 
     private fun showSettings() {
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 32, 48, 16) }
