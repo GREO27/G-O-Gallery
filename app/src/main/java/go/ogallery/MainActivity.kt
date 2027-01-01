@@ -258,21 +258,21 @@ class MainActivity : AppCompatActivity() {
             when (title) {
                 "Sort by" -> {
                     val items = arrayOf("Date", "Name", "Size", "Duration")
+                    val pairs = arrayOf(arrayOf("Newer","Oldest"), arrayOf("A to Z","Z to A"), arrayOf("bigger","smaller"), arrayOf("Longest","Shortest"))
                     var onlyThis = current != null
                     val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 16, 48, 0) }
-                    layout.addView(Switch(this).apply {
-                        text = "Only this folder"; isChecked = onlyThis; isEnabled = current != null
-                        setOnCheckedChangeListener { _, c -> onlyThis = c }
-                    })
-                    com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Sort by").setView(layout)
-                        .setSingleChoiceItems(items, folderSort(current?.path)) { d, i ->
-                            if (onlyThis && current != null) setFolderSort(current!!.path, i)
-                            else { prefs.sort = i; prefs.folderSorts = ""; prefs.folderOrder = "" }
-                            d.dismiss()
-                            if (allMode) showVideos(folders.flatMap { it.videos }, "All videos")
-                            else if (current != null) showVideos(current!!.videos, current!!.name)
-                            else showFolders()
-                        }.show()
+                    val group = android.widget.RadioGroup(this)
+                    items.forEachIndexed { i, name ->
+                        val rowLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(0,8,0,8) }
+                        rowLayout.addView(android.widget.RadioButton(this).apply { text = name; isChecked = folderSort(current?.path) == i; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                            setOnClickListener { if (onlyThis && current != null) setFolderSort(current!!.path, i) else { prefs.sort = i; prefs.folderSorts = ""; prefs.folderOrder = "" }; if (allMode) showVideos(folders.flatMap { it.videos }, "All videos") else if (current != null) showVideos(current!!.videos, current!!.name) else showFolders() } })
+                        rowLayout.addView(com.google.android.material.button.MaterialButton(this).apply { text = if (prefs.sortAsc) pairs[i][1] else pairs[i][0]; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                            setOnClickListener { prefs.sortAsc = !prefs.sortAsc; text = if (prefs.sortAsc) pairs[i][1] else pairs[i][0]; if (allMode) showVideos(folders.flatMap { it.videos }, "All videos") else if (current != null) showVideos(current!!.videos, current!!.name) else showFolders() } })
+                        group.addView(rowLayout)
+                    }
+                    layout.addView(group)
+                    layout.addView(Switch(this).apply { text = "Only this folder"; isChecked = onlyThis; isEnabled = current != null; setOnCheckedChangeListener { _, c -> onlyThis = c } })
+                    com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Sort by").setView(layout).show()
                 }
                 "Change view type" -> {
                 val opts = arrayOf("List", "Columns")
