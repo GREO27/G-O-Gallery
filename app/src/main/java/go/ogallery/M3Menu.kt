@@ -28,12 +28,12 @@ object M3Menu {
             row.setOnClickListener { pw.dismiss(); action() }
             layout.addView(row)
         }
-        card.addView(ScrollView(ctx).apply { addView(layout) })
-        pw = PopupWindow(card, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
+        card.addView(ScrollView(ctx).apply { addView(layout) }); val wrapper = android.widget.FrameLayout(ctx).apply { setPadding(0,0,(12*d).toInt(),0); addView(card) }
+        pw = PopupWindow(wrapper, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
             isFocusable=true; isOutsideTouchable=true; setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT)); setOnDismissListener { onDismiss?.invoke() }
         }
         if (dark && android.os.Build.VERSION.SDK_INT < 30) pw.isFocusable=false
-        pw.showAsDropDown(anchor,(-12*d).toInt(),(4*d).toInt(),Gravity.END)
+        pw.showAsDropDown(anchor,0,(4*d).toInt(),Gravity.END)
         if (dark && android.os.Build.VERSION.SDK_INT < 30) { pw.isFocusable=true; pw.update() }
     }
 }
