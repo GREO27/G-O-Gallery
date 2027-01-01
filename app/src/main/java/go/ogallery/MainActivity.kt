@@ -420,7 +420,7 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     val r = MediaMetadataRetriever()
                     r.setDataSource(video.path)
-                    val frame = r.getFrameAtTime(1000000)
+                    val frame = r.getFrameAtTime(1000000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: r.getFrameAtTime(0L)
                     r.release()
                     frame?.let { run { val s = minOf(1f, 320f / maxOf(it.width, it.height)); Bitmap.createScaledBitmap(it, maxOf(1,(it.width*s).toInt()), maxOf(1,(it.height*s).toInt()), true) } }
                 }
