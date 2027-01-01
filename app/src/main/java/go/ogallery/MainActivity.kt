@@ -258,6 +258,9 @@ class MainActivity : AppCompatActivity() {
             when (title) {
                 "Sort by" -> {
                     val items = arrayOf("Date", "Name", "Size", "Duration")
+                    var selectedSort = folderSort(current?.path)
+                    val radioButtons = mutableListOf<android.widget.RadioButton>()
+                    fun updateSortRows() { radioButtons.forEachIndexed { idx, rb -> rb.isChecked = (idx == selectedSort) } }
                     val pairs = arrayOf(arrayOf("Newest","Oldest"), arrayOf("A to Z","Z to A"), arrayOf("Largest","Smallest"), arrayOf("Longest","Shortest"))
                     var onlyThis = current != null
                     val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 16, 48, 0) }

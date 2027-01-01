@@ -25,6 +25,9 @@ class SettingsActivity : AppCompatActivity() {
         row("View type", if (prefs.viewList) "List" else "Columns") { tv -> pick("View type", arrayOf("List","Columns"), if (prefs.viewList) 0 else 1, tv, "View type") { prefs.viewList = it == 0; arrayOf("List","Columns")[it] } }
         row("Sort", arrayOf("Date","Name","Size","Duration")[prefs.sort]) { tv ->
             val names = arrayOf("Date","Name","Size","Duration")
+            var selectedSort = prefs.sort
+            val radioButtons = mutableListOf<android.widget.RadioButton>()
+            fun updateSortRows() { radioButtons.forEachIndexed { idx, rb -> rb.isChecked = (idx == selectedSort) } }
             val pairs = arrayOf(arrayOf("Newest","Oldest"), arrayOf("A to Z","Z to A"), arrayOf("Largest","Smallest"), arrayOf("Longest","Shortest"))
             val custom = prefs.folderSorts.isNotEmpty()
             val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48,16,48,0) }
