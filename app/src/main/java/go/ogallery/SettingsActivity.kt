@@ -26,10 +26,10 @@ class SettingsActivity : AppCompatActivity() {
         row("Sort", arrayOf("Date","Name","Size","Duration")[prefs.sort]) { tv ->
             val names = arrayOf("Date","Name","Size","Duration")
             val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48,24,48,24) }
-            val grid = android.widget.GridLayout(this).apply { columnCount = 4 }
+            val grid = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT) }
             names.forEachIndexed { i, name ->
-                grid.addView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER; setPadding(24,24,24,24)
-                    addView(ImageView(this@SettingsActivity).apply { setImageResource(R.drawable.ic_more) })
+                grid.addView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER; setPadding(24,24,24,24); layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    addView(ImageView(this@SettingsActivity).apply { setImageResource(arrayOf(R.drawable.ic_sort_date,R.drawable.ic_sort_name,R.drawable.ic_sort_size,R.drawable.ic_sort_duration)[i]) })
                     addView(TextView(this@SettingsActivity).apply { text = name; gravity = android.view.Gravity.CENTER; if (prefs.sort == i) setTextColor(android.graphics.Color.parseColor("#2196F3")) })
                     setOnClickListener { prefs.sort = i; tv.text = "Sort\n" + name }
                 })
@@ -38,7 +38,7 @@ class SettingsActivity : AppCompatActivity() {
             val orderRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             val labels = when(prefs.sort){2->arrayOf("Bigger","Smaller");3->arrayOf("Longer","Shorter");1->arrayOf("A to Z","Z to A");else->arrayOf("Newer","Older")}
             labels.forEachIndexed { i, label ->
-                orderRow.addView(Button(this).apply { text = label; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                orderRow.addView(com.google.android.material.button.MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply { text = label; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                     setOnClickListener { prefs.sortAsc = i == 1 } })
             }
             layout.addView(orderRow)
