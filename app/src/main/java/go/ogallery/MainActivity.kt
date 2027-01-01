@@ -460,7 +460,7 @@ class MainActivity : AppCompatActivity() {
                 h.bind.duration.visibility = View.GONE; h.bind.count.visibility = View.VISIBLE; h.bind.count.text = f.videos.size.toString()
             }
             h.bind.thumb.setImageBitmap(null)
-            if (!prefs.hiddenThumbFolders.lines().contains(f.path)) f.videos.firstOrNull()?.let { thumb(it, h.bind.thumb) }
+            if (!prefs.hiddenThumbFolders.lines().contains(f.path)) f.videos.take(3).forEachIndexed { idx, v -> if (idx == 0) thumb(v, h.bind.thumb) }
             h.bind.root.setOnClickListener { savedScroll = b.grid.layoutManager?.onSaveInstanceState(); current = f; showVideos(f.videos, f.name) }
         }
     }
