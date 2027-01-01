@@ -470,7 +470,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
             val base = (10 * resources.displayMetrics.density).toInt()
             b.bottomBar.setPadding(b.bottomBar.paddingLeft,b.bottomBar.paddingTop,b.bottomBar.paddingRight,if(land) base else maxOf(base,bottom)); insets
-        }; ViewCompat.requestApplyInsets(b.root)
+        }; 
     }
     private fun applyImmersive() {
         if (!prefs.immersive) return
@@ -480,7 +480,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
     }
-    override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); applyCutoutMode(c.orientation == Configuration.ORIENTATION_LANDSCAPE); applyBars(c); applySubStyle(); ViewCompat.requestApplyInsets(b.root); applyImmersive() }
+    override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); applyCutoutMode(c.orientation == Configuration.ORIENTATION_LANDSCAPE); applyBars(c); applySubStyle(); ; applyImmersive() }
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) window.decorView.post { applyImmersive() } }
     override fun onResume() { super.onResume(); applyBars(resources.configuration); applyCutoutMode(resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE); applyImmersive() }
     override fun onStop() { super.onStop(); if (prefs.backgroundPlay && mpv?.getPropertyBoolean("pause") == false) showMediaNotification() }
