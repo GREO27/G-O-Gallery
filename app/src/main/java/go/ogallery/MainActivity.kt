@@ -403,7 +403,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun thumb(video: Video, iv: ImageView) {
-        iv.tag = video.path
+        iv.tag = video.path; ThumbCache.memory.get(ThumbCache.key(video.path, video.date, video.size))?.let { iv.setImageBitmap(it); return }
         iv.outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: android.graphics.Outline) {
                 outline.setRoundRect(0, 0, view.width, view.height, 12f * resources.displayMetrics.density)
@@ -437,7 +437,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             } catch (_: Exception) { null }
-            runOnUiThread { if (iv.tag == video.path && bmp != null) iv.setImageBitmap(bmp) }
+            if (bmp != null) ThumbCache.memory.put(ThumbCache.key(video.path, video.date, video.size), bmp); runOnUiThread { if (iv.tag == video.path && bmp != null) iv.setImageBitmap(bmp) }
         }
     }
 
