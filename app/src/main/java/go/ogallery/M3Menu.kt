@@ -33,7 +33,7 @@ object M3Menu {
             isFocusable=true; isOutsideTouchable=true; setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT)); setOnDismissListener { onDismiss?.invoke() }
         }
         if (dark && android.os.Build.VERSION.SDK_INT < 30) pw.isFocusable=false
-        pw.showAsDropDown(anchor,0,(4*d).toInt(),Gravity.END)
+        pw.showAsDropDown(anchor,(-12*d).toInt(),(4*d).toInt(),Gravity.END)
         if (dark && android.os.Build.VERSION.SDK_INT < 30) { pw.isFocusable=true; pw.update() }
     }
 }

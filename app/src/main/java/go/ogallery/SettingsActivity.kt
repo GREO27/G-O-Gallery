@@ -32,7 +32,7 @@ class SettingsActivity : AppCompatActivity() {
                 radius = 16f*d; cardElevation=0f; strokeWidth=0; preventCornerOverlap=false
                 setCardBackgroundColor(com.google.android.material.color.MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceContainer, android.graphics.Color.GRAY))
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply{ bottomMargin=(8*d).toInt() }
-                addView(com.google.android.material.materialswitch.MaterialSwitch(this@SettingsActivity).apply { text=label; isChecked=cur; setPadding(24,20,24,20); setOnCheckedChangeListener{_,v->on(v)} })
+                addView(com.google.android.material.materialswitch.MaterialSwitch(this@SettingsActivity).apply { text=label; isChecked=cur; setPadding((24*resources.displayMetrics.density).toInt(),20,24,20); setOnCheckedChangeListener{_,v->on(v)} })
             }
             list.addView(card)
         }
