@@ -12,7 +12,7 @@ object M3Menu {
         val card = MaterialCardView(ctx).apply {
             radius = 16f*d; cardElevation = 6f*d; strokeWidth = 0; preventCornerOverlap = false
             setCardBackgroundColor(Color.parseColor(if (isDark) "#1D1F24" else "#F7F8FA"))
-            minimumWidth = (200*d).toInt(); maxWidth = (280*d).toInt()
+            minimumWidth = (200*d).toInt()
         }
         val layout = LinearLayout(ctx).apply { orientation=LinearLayout.VERTICAL; setPadding((6*d).toInt(),(6*d).toInt(),(6*d).toInt(),(6*d).toInt()); layoutParams=LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) }
         lateinit var pw: PopupWindow
