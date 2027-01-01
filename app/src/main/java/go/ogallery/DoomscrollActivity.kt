@@ -22,7 +22,7 @@ class DoomscrollActivity : AppCompatActivity() {
     private val surfaces = mutableMapOf<Int, Surface>()
     private var lastFrameUpdateMs = 0L
     private var lastRecoverMs = 0L
-    private val maxSlots = if (android.os.Build.VERSION.SDK_INT <= 27) 2 else 3
+    private val maxSlots = if (android.os.Build.VERSION.SDK_INT <= 27) 1 else 3
     private val slotOwner = mutableMapOf<Int, Int>()
     private val slotLock = Any()
     private val mpvExec = java.util.concurrent.Executors.newSingleThreadExecutor()
