@@ -262,7 +262,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         val d = resources.displayMetrics.density
         val isDark = dark || (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
         val card = com.google.android.material.card.MaterialCardView(this).apply {
-            radius = 16f * d; cardElevation = 8f * d; strokeWidth = 0; preventCornerOverlap = false; clipToOutline = true
+            radius = 16f * d; cardElevation = 0f; strokeWidth = 0; preventCornerOverlap = false; clipToOutline = true
             outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
             setCardBackgroundColor(android.graphics.Color.parseColor(if (isDark) "#22252B" else "#F3F5F8"))
         }
