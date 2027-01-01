@@ -270,8 +270,8 @@ class MainActivity : AppCompatActivity() {
                             setOnClickListener { prefs.sortAsc = !prefs.sortAsc; text = if (prefs.sortAsc) pairs[i][1] else pairs[i][0]; if (allMode) showVideos(folders.flatMap { it.videos }, "All videos") else if (current != null) showVideos(current!!.videos, current!!.name) else showFolders() } })
                         group.addView(rowLayout)
                     }
+                    layout.addView(LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.END; addView(Switch(this@MainActivity).apply { text = "Only this folder"; isChecked = onlyThis; isEnabled = current != null; setOnCheckedChangeListener { _, c -> onlyThis = c } }) })
                     layout.addView(group)
-                    layout.addView(Switch(this).apply { text = "Only this folder"; isChecked = onlyThis; isEnabled = current != null; setOnCheckedChangeListener { _, c -> onlyThis = c } })
                     com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Sort by").setView(layout).show()
                 }
                 "Change view type" -> {

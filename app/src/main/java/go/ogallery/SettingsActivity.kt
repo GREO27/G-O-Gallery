@@ -42,7 +42,7 @@ class SettingsActivity : AppCompatActivity() {
                     setOnClickListener { prefs.sortAsc = i == 1 } })
             }
             layout.addView(orderRow)
-            com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Sort").setView(layout).setPositiveButton("Done", null).show()
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle(if (prefs.folderSorts.isNotEmpty()) "Sort    Custom" else "Sort").setView(layout).setPositiveButton("Done", null).show()
         }
         row("Decoder bawaan", when(prefs.defaultDecoder){"hw"->"HW";"sw"->"SW";else->"HW+"}) { tv -> pick("Decoder bawaan", arrayOf("HW","HW+","SW"), listOf("hw","hw_plus","sw").indexOf(prefs.defaultDecoder), tv, "Decoder bawaan") { prefs.defaultDecoder = listOf("hw","hw_plus","sw")[it]; arrayOf("HW","HW+","SW")[it] } }
         row("Double tap seek", "${prefs.tapSeconds} seconds") { tv -> pick("Double tap seek", arrayOf("5","10","15","30","60"), listOf(5,10,15,30,60).indexOf(prefs.tapSeconds).coerceAtLeast(0), tv, "Double tap seek") { prefs.tapSeconds = listOf(5,10,15,30,60)[it]; "${prefs.tapSeconds} seconds" } }
