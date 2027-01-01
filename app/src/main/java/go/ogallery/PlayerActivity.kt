@@ -262,17 +262,17 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         val d = resources.displayMetrics.density
         val isDark = dark || (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
         val card = com.google.android.material.card.MaterialCardView(this).apply {
-            radius = 16f * d; cardElevation = 0f; strokeWidth = 0; preventCornerOverlap = false; clipToOutline = true
+            radius = 20f * d; cardElevation = 0f; strokeWidth = 0; preventCornerOverlap = false; clipToOutline = true
             outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
             setCardBackgroundColor(android.graphics.Color.parseColor(if (isDark) "#22252B" else "#F3F5F8"))
         }
-        val layout = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; minimumWidth = (200 * d).toInt() }
+        val layout = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; minimumWidth = (240 * d).toInt() }
         lateinit var pw: android.widget.PopupWindow
         items.forEach { (label, action) ->
             layout.addView(android.widget.TextView(this).apply {
                 text = label; textSize = 15f
                 setTextColor(android.graphics.Color.parseColor(if (isDark) "#FFFFFF" else "#1C1B1F"))
-                setPadding((20*d).toInt(), (14*d).toInt(), (24*d).toInt(), (14*d).toInt())
+                setPadding((20*d).toInt(), (16*d).toInt(), (20*d).toInt(), (16*d).toInt()); setCompoundDrawablesWithIntrinsicBounds(0,0,R.drawable.ic_more,0); compoundDrawablePadding=(16*d).toInt(); gravity=android.view.Gravity.CENTER_VERTICAL
                 val tv = android.util.TypedValue(); theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true); setBackgroundResource(tv.resourceId)
                 setOnClickListener { pw.dismiss(); action() }
             })

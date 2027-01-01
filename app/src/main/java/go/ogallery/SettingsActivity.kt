@@ -8,8 +8,14 @@ class SettingsActivity : AppCompatActivity() {
         val prefs = Prefs(this); val list = findViewById<LinearLayout>(R.id.settingsList)
         findViewById<ImageButton>(R.id.back).setOnClickListener { finish() }
         fun row(label: String, value: String, click: (TextView) -> Unit) {
-            val tv = TextView(this).apply { text = "$label\n$value"; textSize = 16f; setPadding(24,20,24,20); setOnClickListener { click(this) } }
-            list.addView(tv)
+            val d = resources.displayMetrics.density
+            val tv = TextView(this).apply { text = "$label\n$value"; textSize = 16f; setPadding((24*d).toInt(),(8*d).toInt(),(24*d).toInt(),(8*d).toInt()); gravity = android.view.Gravity.CENTER_VERTICAL }
+            val card = com.google.android.material.card.MaterialCardView(this).apply {
+                radius = 28f * d; cardElevation = 0f; strokeWidth = 0; preventCornerOverlap = false
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (56*d).toInt()).apply { bottomMargin = (8*d).toInt() }
+                setOnClickListener { click(tv) }; addView(tv)
+            }
+            list.addView(card)
         }
         fun pick(title: String, items: Array<String>, cur: Int, tv: TextView, label: String, on: (Int) -> String) {
             com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle(title).setSingleChoiceItems(items, cur) { d, j -> tv.text = "$label\n" + on(j); d.dismiss() }.show()
