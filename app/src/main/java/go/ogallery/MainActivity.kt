@@ -33,6 +33,7 @@ class MainActivity : AppCompatActivity() {
     private var allMode = false
     private var savedScroll: android.os.Parcelable? = null
     private val pool = Executors.newFixedThreadPool(3)
+    private val thumbCache = mutableMapOf<String, android.graphics.Bitmap>()
     private val qualityCache = mutableMapOf<String,String>()
 
 
@@ -454,7 +455,7 @@ class MainActivity : AppCompatActivity() {
                 h.bind.count.text = f.path.substringBeforeLast('/') + "/"
             } else {
                 h.bind.name.text = f.name
-                h.bind.count.text = f.videos.size.toString()
+                h.bind.duration.visibility = View.GONE; h.bind.count.visibility = View.VISIBLE; h.bind.count.text = f.videos.size.toString()
             }
             h.bind.thumb.setImageBitmap(null)
             if (!prefs.hiddenThumbFolders.lines().contains(f.path)) f.videos.firstOrNull()?.let { thumb(it, h.bind.thumb) }
