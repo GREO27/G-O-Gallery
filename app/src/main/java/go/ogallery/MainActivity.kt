@@ -360,7 +360,7 @@ class MainActivity : AppCompatActivity() {
         row("Decoder bawaan", when(prefs.defaultDecoder){"hw"->"HW";"sw"->"SW";else->"HW+"}) { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Decoder bawaan").setSingleChoiceItems(arrayOf("HW","HW+","SW"), listOf("hw","hw_plus","sw").indexOf(prefs.defaultDecoder)) { d, j -> prefs.defaultDecoder = listOf("hw","hw_plus","sw")[j]; d.dismiss() }.show() }
         row("Double tap seek", prefs.tapSeconds.toString() + " seconds") { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Double tap seek").setSingleChoiceItems(arrayOf("5","10","15","30","60"), 0) { d, j -> prefs.tapSeconds = listOf(5,10,15,30,60)[j]; d.dismiss() }.show() }
         divider()
-        sw("Immersive view", prefs.immersive) { prefs.immersive = it }
+        sw("Immersive view", prefs.immersive) { prefs.immersive = it; load() }
         sw("Background play", prefs.backgroundPlay) { prefs.backgroundPlay = it }
         sw("Hide gradient (top & bottom)", prefs.hideFade) { prefs.hideFade = it }
         sw("Hold sides for 2x", prefs.holdSpeed) { prefs.holdSpeed = it }
@@ -484,7 +484,7 @@ class MainActivity : AppCompatActivity() {
                 h.bind.root.setOnLongClickListener { longPressVideo(v); true }
             } else if (h is H) {
                 h.bind.name.text = v.name
-                h.bind.count.text = ""; h.bind.duration.text = dur
+                h.bind.count.visibility = View.GONE; h.bind.duration.visibility = View.VISIBLE; h.bind.duration.text = dur
                 h.bind.thumb.setImageBitmap(null); thumb(v, h.bind.thumb); bindBadges(v, h.bind.quality); bindBadges(v, h.bind.quality)
                 h.bind.root.setOnClickListener { play(items, i) }
                 h.bind.root.setOnLongClickListener { longPressVideo(v); true }
