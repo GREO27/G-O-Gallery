@@ -23,7 +23,27 @@ class SettingsActivity : AppCompatActivity() {
         row("Theme", arrayOf("System","Light","Dark")[prefs.theme]) { tv -> pick("Theme", arrayOf("System","Light","Dark"), prefs.theme, tv, "Theme") { prefs.theme = it; androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(when(it){1->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO;2->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES;else->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM}); arrayOf("System","Light","Dark")[it] } }
         row("Home screen", if (prefs.homeAll) "All media" else "Folders") { tv -> pick("Home screen", arrayOf("Folders","All media"), if (prefs.homeAll) 1 else 0, tv, "Home screen") { prefs.homeAll = it == 1; if (it == 1) "All media" else "Folders" } }
         row("View type", if (prefs.viewList) "List" else "Columns") { tv -> pick("View type", arrayOf("List","Columns"), if (prefs.viewList) 0 else 1, tv, "View type") { prefs.viewList = it == 0; arrayOf("List","Columns")[it] } }
-        row("Sort", arrayOf("Date","Name","Size","Duration")[prefs.sort]) { tv -> pick("Sort", arrayOf("Date","Name","Size","Duration"), prefs.sort, tv, "Sort") { prefs.sort = it; arrayOf("Date","Name","Size","Duration")[it] } }
+        row("Sort", arrayOf("Date","Name","Size","Duration")[prefs.sort]) { tv ->
+            val names = arrayOf("Date","Name","Size","Duration")
+            val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48,24,48,24) }
+            val grid = android.widget.GridLayout(this).apply { columnCount = 4 }
+            names.forEachIndexed { i, name ->
+                grid.addView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER; setPadding(24,24,24,24)
+                    addView(ImageView(this@SettingsActivity).apply { setImageResource(R.drawable.ic_more) })
+                    addView(TextView(this@SettingsActivity).apply { text = name; gravity = android.view.Gravity.CENTER; if (prefs.sort == i) setTextColor(android.graphics.Color.parseColor("#2196F3")) })
+                    setOnClickListener { prefs.sort = i; tv.text = "Sort\n" + name }
+                })
+            }
+            layout.addView(grid)
+            val orderRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val labels = when(prefs.sort){2->arrayOf("Bigger","Smaller");3->arrayOf("Longer","Shorter");1->arrayOf("A to Z","Z to A");else->arrayOf("Newer","Older")}
+            labels.forEachIndexed { i, label ->
+                orderRow.addView(Button(this).apply { text = label; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    setOnClickListener { prefs.sortAsc = i == 1 } })
+            }
+            layout.addView(orderRow)
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Sort").setView(layout).setPositiveButton("Done", null).show()
+        }
         row("Decoder bawaan", when(prefs.defaultDecoder){"hw"->"HW";"sw"->"SW";else->"HW+"}) { tv -> pick("Decoder bawaan", arrayOf("HW","HW+","SW"), listOf("hw","hw_plus","sw").indexOf(prefs.defaultDecoder), tv, "Decoder bawaan") { prefs.defaultDecoder = listOf("hw","hw_plus","sw")[it]; arrayOf("HW","HW+","SW")[it] } }
         row("Double tap seek", "${prefs.tapSeconds} seconds") { tv -> pick("Double tap seek", arrayOf("5","10","15","30","60"), listOf(5,10,15,30,60).indexOf(prefs.tapSeconds).coerceAtLeast(0), tv, "Double tap seek") { prefs.tapSeconds = listOf(5,10,15,30,60)[it]; "${prefs.tapSeconds} seconds" } }
         fun sw(label: String, cur: Boolean, on: (Boolean) -> Unit) {

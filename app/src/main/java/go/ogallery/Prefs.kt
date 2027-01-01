@@ -4,6 +4,7 @@ class Prefs(c: Context) {
     private val p = c.getSharedPreferences("prefs", Context.MODE_PRIVATE)
     var viewList: Boolean get() = p.getBoolean("viewList", true); set(v) = p.edit().putBoolean("viewList", v).apply()
     var columns: Int get() = p.getInt("columns", 2); set(v) = p.edit().putInt("columns", v).apply()
+    var sortAsc: Boolean get() = p.getBoolean("sortAsc", false); set(v) = p.edit().putBoolean("sortAsc", v).apply()
     var sort: Int get() = p.getInt("sort", 0); set(v) = p.edit().putInt("sort", v).apply()
     var subSize: Int get() = p.getInt("subSize", 18); set(v) = p.edit().putInt("subSize", v).apply()
     var subBottom: Int get() = p.getInt("subBottom", 8); set(v) = p.edit().putInt("subBottom", v).apply()
