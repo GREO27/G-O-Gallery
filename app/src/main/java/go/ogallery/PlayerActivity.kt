@@ -460,7 +460,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         ViewCompat.setOnApplyWindowInsetsListener(b.root) { _, insets ->
             val topInset = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()).top
             val land0 = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-            if (!land0 && topInset > 0) savedPortraitTopInset = topInset
+            if (!land0 && topInset > 0) savedPortraitTopInset = if (topInset > (48 * resources.displayMetrics.density).toInt()) (24 * resources.displayMetrics.density).toInt() else topInset
             applyBars(resources.configuration)
             val nav = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout())
             var bottom = nav.bottom
