@@ -364,8 +364,8 @@ class MainActivity : AppCompatActivity() {
         sw("Background play", prefs.backgroundPlay) { prefs.backgroundPlay = it }
         sw("Hide gradient (top & bottom)", prefs.hideFade) { prefs.hideFade = it }
         sw("Hold sides for 2x", prefs.holdSpeed) { prefs.holdSpeed = it }
-        sw("Tap sides for next/prev", prefs.tapSide) { prefs.tapSide = it }
-        sw("Swipe volume & brightness", prefs.swipeVolumeBrightness) { prefs.swipeVolumeBrightness = it }
+        sw("Tap sides for next/prev", prefs.tapSide) { prefs.tapSide = it; load() }
+        sw("Swipe volume & brightness", prefs.swipeVolumeBrightness) { prefs.swipeVolumeBrightness = it; load() }
         divider()
         sw("Crash log", prefs.crashLog) { prefs.crashLog = it }
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Settings").setView(ScrollView(this).apply { addView(layout) }).setPositiveButton("Oke", null).show()
