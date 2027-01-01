@@ -1,5 +1,7 @@
 package go.ogallery
 import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.*
 import android.view.*
 import android.widget.*
 import com.google.android.material.card.MaterialCardView
@@ -8,31 +10,30 @@ object M3Menu {
         val d = ctx.resources.displayMetrics.density
         val isDark = dark || (ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
         val card = MaterialCardView(ctx).apply {
-            radius = 16f*d; cardElevation = 6f*d; strokeWidth = 0; preventCornerOverlap = false; clipToOutline = true
-            setCardBackgroundColor(android.graphics.Color.parseColor(if (isDark) "#1D1F24" else "#F7F8FA"))
-            minimumWidth = (180*d).toInt()
+            radius = 16f*d; cardElevation = 6f*d; strokeWidth = 0; preventCornerOverlap = false
+            setCardBackgroundColor(Color.parseColor(if (isDark) "#1D1F24" else "#F7F8FA"))
+            minimumWidth = (200*d).toInt(); maxWidth = (280*d).toInt()
         }
-        val layout = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding((6*d).toInt(),(6*d).toInt(),(6*d).toInt(),(6*d).toInt()) }
+        val layout = LinearLayout(ctx).apply { orientation=LinearLayout.VERTICAL; setPadding((6*d).toInt(),(6*d).toInt(),(6*d).toInt(),(6*d).toInt()); layoutParams=LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) }
         lateinit var pw: PopupWindow
         items.forEach { (label, action) ->
+            val mask = GradientDrawable().apply { cornerRadius=12f*d; setColor(Color.WHITE) }
+            val ripple = RippleDrawable(android.content.res.ColorStateList.valueOf(Color.parseColor(if(isDark)"#22FFFFFF" else "#14000000")), null, mask)
             val row = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = (48*d).toInt(); setPadding((12*d).toInt(),0,(12*d).toInt(),0)
-                val tv = android.util.TypedValue(); ctx.theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true); setBackgroundResource(tv.resourceId)
-                clipToOutline = true
+                orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL; minimumHeight=(48*d).toInt()
+                setPadding((12*d).toInt(),0,(12*d).toInt(),0); background=ripple
+                layoutParams=LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             }
-            row.addView(ImageView(ctx).apply { setImageResource(R.drawable.ic_more); layoutParams = LinearLayout.LayoutParams((20*d).toInt(),(20*d).toInt()).apply{ rightMargin=(12*d).toInt() } })
-            row.addView(TextView(ctx).apply { text=label; textSize=14f; maxLines=1; setTextColor(android.graphics.Color.parseColor(if(isDark)"#FFFFFF" else "#1C1B1F")); layoutParams=LinearLayout.LayoutParams(0,ViewGroup.LayoutParams.WRAP_CONTENT,1f) })
+            row.addView(TextView(ctx).apply { text=label; textSize=14f; maxLines=1; setTextColor(Color.parseColor(if(isDark)"#F2F2F7" else "#1C1B1F")); layoutParams=LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT) })
             row.setOnClickListener { pw.dismiss(); action() }
             layout.addView(row)
         }
-        card.addView(layout)
+        card.addView(ScrollView(ctx).apply { addView(layout) })
         pw = PopupWindow(card, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
-            isOutsideTouchable=true; setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
-            setOnDismissListener { onDismiss?.invoke() }
+            isFocusable=true; isOutsideTouchable=true; setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT)); setOnDismissListener { onDismiss?.invoke() }
         }
-        card.alpha=0f; card.scaleX=0.96f; card.scaleY=0.96f
+        if (dark && android.os.Build.VERSION.SDK_INT < 30) pw.isFocusable=false
         pw.showAsDropDown(anchor,0,(4*d).toInt(),Gravity.END)
-        card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(150).start()
+        if (dark && android.os.Build.VERSION.SDK_INT < 30) { pw.isFocusable=true; pw.update() }
     }
 }

@@ -245,7 +245,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     }
     
     
-    private fun showRoundedMenu(anchor: View, items: List<Pair<String, () -> Unit>>, dark: Boolean = false) { M3Menu.show(this, anchor, items, dark) }
+    private fun showRoundedMenu(anchor: View, items: List<Pair<String, () -> Unit>>, dark: Boolean = false) { M3Menu.show(this, anchor, items, dark) { window.decorView.post { applyImmersive() } } }
     private fun showMenu(anchor: View) {
         val titles = listOf("Change orientation","Aspect ratio","Slideshow","Speed",sleepLabel(),"Decoder: ${decoderLabel()} (aktif: ${mpv?.getPropertyString("hwdec-current") ?: hwdec()})")
         showRoundedMenu(anchor, titles.map { title -> title to { onMenuTitle(title) } }, dark = true)
@@ -422,6 +422,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             b.bottomBar.setPadding(b.bottomBar.paddingLeft,b.bottomBar.paddingTop,b.bottomBar.paddingRight,if(land) base else maxOf(base,bottom)); insets
         }; 
     }
+    private fun showDialogImmersive(dialog: android.app.Dialog) { dialog.setOnDismissListener { window.decorView.post { applyImmersive() } }; dialog.show() }
     private fun applyImmersive() {
         if (!prefs.immersive) return
         @Suppress("DEPRECATION") window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
