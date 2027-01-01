@@ -25,24 +25,20 @@ class SettingsActivity : AppCompatActivity() {
         row("View type", if (prefs.viewList) "List" else "Columns") { tv -> pick("View type", arrayOf("List","Columns"), if (prefs.viewList) 0 else 1, tv, "View type") { prefs.viewList = it == 0; arrayOf("List","Columns")[it] } }
         row("Sort", arrayOf("Date","Name","Size","Duration")[prefs.sort]) { tv ->
             val names = arrayOf("Date","Name","Size","Duration")
-            val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48,24,48,24) }
-            val grid = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT) }
+            val pairs = arrayOf(arrayOf("Newer","Oldest"), arrayOf("A to Z","Z to A"), arrayOf("bigger","smaller"), arrayOf("Longest","Shortest"))
+            val custom = prefs.folderSorts.isNotEmpty()
+            val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48,16,48,0) }
+            val group = android.widget.RadioGroup(this)
             names.forEachIndexed { i, name ->
-                grid.addView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER; setPadding(24,24,24,24); layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                    addView(ImageView(this@SettingsActivity).apply { setImageResource(arrayOf(R.drawable.ic_sort_date,R.drawable.ic_sort_name,R.drawable.ic_sort_size,R.drawable.ic_sort_duration)[i]) })
-                    addView(TextView(this@SettingsActivity).apply { text = name; gravity = android.view.Gravity.CENTER; if (prefs.sort == i) setTextColor(android.graphics.Color.parseColor("#2196F3")) })
-                    setOnClickListener { prefs.sort = i; tv.text = "Sort\n" + name }
-                })
+                val rowLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(0,8,0,8) }
+                rowLayout.addView(android.widget.RadioButton(this).apply { text = name; isChecked = !custom && prefs.sort == i; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    setOnClickListener { prefs.sort = i; prefs.folderSorts = ""; prefs.folderOrder = ""; tv.text = "Sort\n" + name } })
+                rowLayout.addView(com.google.android.material.button.MaterialButton(this).apply { text = if (prefs.sortAsc) pairs[i][1] else pairs[i][0]; maxLines = 1; isEnabled = !custom && prefs.sort == i; alpha = if (!custom && prefs.sort == i) 1f else 0.4f; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    setOnClickListener { prefs.sortAsc = !prefs.sortAsc; text = if (prefs.sortAsc) pairs[i][1] else pairs[i][0] } })
+                group.addView(rowLayout)
             }
-            layout.addView(grid)
-            val orderRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            val labels = when(prefs.sort){2->arrayOf("Bigger","Smaller");3->arrayOf("Longer","Shorter");1->arrayOf("A to Z","Z to A");else->arrayOf("Newer","Older")}
-            labels.forEachIndexed { i, label ->
-                orderRow.addView(com.google.android.material.button.MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply { text = label; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                    setOnClickListener { prefs.sortAsc = i == 1 } })
-            }
-            layout.addView(orderRow)
-            com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle(if (prefs.folderSorts.isNotEmpty()) "Sort    Custom" else "Sort").setView(layout).setPositiveButton("Done", null).show()
+            layout.addView(group)
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle(if (custom) "Sort    Custom" else "Sort").setView(layout).show()
         }
         row("Decoder bawaan", when(prefs.defaultDecoder){"hw"->"HW";"sw"->"SW";else->"HW+"}) { tv -> pick("Decoder bawaan", arrayOf("HW","HW+","SW"), listOf("hw","hw_plus","sw").indexOf(prefs.defaultDecoder), tv, "Decoder bawaan") { prefs.defaultDecoder = listOf("hw","hw_plus","sw")[it]; arrayOf("HW","HW+","SW")[it] } }
         row("Double tap seek", "${prefs.tapSeconds} seconds") { tv -> pick("Double tap seek", arrayOf("5","10","15","30","60"), listOf(5,10,15,30,60).indexOf(prefs.tapSeconds).coerceAtLeast(0), tv, "Double tap seek") { prefs.tapSeconds = listOf(5,10,15,30,60)[it]; "${prefs.tapSeconds} seconds" } }
