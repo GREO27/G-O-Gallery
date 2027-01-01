@@ -422,16 +422,16 @@ class MainActivity : AppCompatActivity() {
                     r.setDataSource(video.path)
                     val frame = r.getFrameAtTime(1000000)
                     r.release()
-                    frame?.let { Bitmap.createScaledBitmap(it, 320, 180, true) }
+                    frame?.let { run { val s = minOf(1f, 320f / maxOf(it.width, it.height)); Bitmap.createScaledBitmap(it, maxOf(1,(it.width*s).toInt()), maxOf(1,(it.height*s).toInt()), true) } }
                 }
             } catch (_: Exception) { null } ?: try {
-                val cacheFile = java.io.File(cacheDir, "thumbs/" + (video.path + video.date).hashCode() + ".jpg")
+                val cacheFile = java.io.File(cacheDir, "thumbs/v2_" + (video.path + video.date).hashCode() + ".jpg")
                 if (cacheFile.exists()) android.graphics.BitmapFactory.decodeFile(cacheFile.absolutePath)
                 else {
                     val r = MediaMetadataRetriever(); r.setDataSource(video.path)
                     val frame = r.getFrameAtTime(0); r.release()
                     frame?.let {
-                        val scaled = Bitmap.createScaledBitmap(it, 320, 180, true)
+                        val scaled = run { val s = minOf(1f, 320f / maxOf(it.width, it.height)); Bitmap.createScaledBitmap(it, maxOf(1,(it.width*s).toInt()), maxOf(1,(it.height*s).toInt()), true) }
                         cacheFile.parentFile?.mkdirs()
                         cacheFile.outputStream().use { out -> scaled.compress(Bitmap.CompressFormat.JPEG, 85, out) }
                         scaled

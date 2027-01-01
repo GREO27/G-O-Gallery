@@ -14,7 +14,7 @@ class SettingsActivity : AppCompatActivity() {
         fun pick(title: String, items: Array<String>, cur: Int, tv: TextView, label: String, on: (Int) -> String) {
             com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle(title).setSingleChoiceItems(items, cur) { d, j -> tv.text = "$label\n" + on(j); d.dismiss() }.show()
         }
-        row("Theme", arrayOf("System","Light","Dark")[prefs.theme]) { tv -> pick("Theme", arrayOf("System","Light","Dark"), prefs.theme, tv, "Theme") { prefs.theme = it; arrayOf("System","Light","Dark")[it] } }
+        row("Theme", arrayOf("System","Light","Dark")[prefs.theme]) { tv -> pick("Theme", arrayOf("System","Light","Dark"), prefs.theme, tv, "Theme") { prefs.theme = it; androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(when(it){1->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO;2->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES;else->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM}); arrayOf("System","Light","Dark")[it] } }
         row("Home screen", if (prefs.homeAll) "All media" else "Folders") { tv -> pick("Home screen", arrayOf("Folders","All media"), if (prefs.homeAll) 1 else 0, tv, "Home screen") { prefs.homeAll = it == 1; if (it == 1) "All media" else "Folders" } }
         row("View type", if (prefs.viewList) "List" else "Columns") { tv -> pick("View type", arrayOf("List","Columns"), if (prefs.viewList) 0 else 1, tv, "View type") { prefs.viewList = it == 0; arrayOf("List","Columns")[it] } }
         row("Sort", arrayOf("Date","Name","Size","Duration")[prefs.sort]) { tv -> pick("Sort", arrayOf("Date","Name","Size","Duration"), prefs.sort, tv, "Sort") { prefs.sort = it; arrayOf("Date","Name","Size","Duration")[it] } }
