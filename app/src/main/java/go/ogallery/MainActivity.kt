@@ -342,12 +342,13 @@ class MainActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(-1, 1)
             setBackgroundColor(android.graphics.Color.argb(40, 128, 128, 128))
         }) }
-        fun row(label: String, value: String = "", click: () -> Unit) { layout.addView(TextView(this).apply {
+        val rowViews = mutableMapOf<String, TextView>()
+        fun row(label: String, value: String = "", click: () -> Unit) { val tv = TextView(this).apply {
             text = if (value.isEmpty()) label else label + "\n" + value
             textSize = 16f; setPadding(0, pad, 0, pad); gravity = Gravity.CENTER_VERTICAL
             minimumHeight = (52 * resources.displayMetrics.density).toInt()
             setOnClickListener { click() }
-        }) }
+        }; rowViews[label] = tv; layout.addView(tv) }
         fun sw(label: String, checked: Boolean, change: (Boolean) -> Unit) { layout.addView(Switch(this).apply {
             text = label; textSize = 16f; isChecked = checked; setPadding(0, pad, 0, pad); gravity = Gravity.CENTER_VERTICAL
             minimumHeight = (52 * resources.displayMetrics.density).toInt()
@@ -358,14 +359,14 @@ class MainActivity : AppCompatActivity() {
         row("Sort", arrayOf("Date", "Name", "Size", "Duration")[prefs.sort]) { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Sort").setSingleChoiceItems(arrayOf("Date","Name","Size","Duration"), prefs.sort) { d, i -> prefs.sort = i; prefs.folderSorts = ""; prefs.folderOrder = ""; d.dismiss(); load() }.show() }
         divider()
         row("Decoder bawaan", when(prefs.defaultDecoder){"hw"->"HW";"sw"->"SW";else->"HW+"}) { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Decoder bawaan").setSingleChoiceItems(arrayOf("HW","HW+","SW"), listOf("hw","hw_plus","sw").indexOf(prefs.defaultDecoder)) { d, j -> prefs.defaultDecoder = listOf("hw","hw_plus","sw")[j]; d.dismiss() }.show() }
-        row("Double tap seek", prefs.tapSeconds.toString() + " seconds") { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Double tap seek").setSingleChoiceItems(arrayOf("5","10","15","30","60"), 0) { d, j -> prefs.tapSeconds = listOf(5,10,15,30,60)[j]; d.dismiss() }.show() }
+        row("Double tap seek", prefs.tapSeconds.toString() + " seconds") { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Double tap seek").setSingleChoiceItems(arrayOf("5","10","15","30","60"), listOf(5,10,15,30,60).indexOf(prefs.tapSeconds).coerceAtLeast(0)) { d, j -> prefs.tapSeconds = listOf(5,10,15,30,60)[j]; d.dismiss() }.show() }
         divider()
-        sw("Immersive view", prefs.immersive) { prefs.immersive = it; load() }
+        sw("Immersive view", prefs.immersive) { prefs.immersive = it }
         sw("Background play", prefs.backgroundPlay) { prefs.backgroundPlay = it }
         sw("Hide gradient (top & bottom)", prefs.hideFade) { prefs.hideFade = it }
         sw("Hold sides for 2x", prefs.holdSpeed) { prefs.holdSpeed = it }
-        sw("Tap sides for next/prev", prefs.tapSide) { prefs.tapSide = it; load() }
-        sw("Swipe volume & brightness", prefs.swipeVolumeBrightness) { prefs.swipeVolumeBrightness = it; load() }
+        sw("Tap sides for next/prev", prefs.tapSide) { prefs.tapSide = it }
+        sw("Swipe volume & brightness", prefs.swipeVolumeBrightness) { prefs.swipeVolumeBrightness = it }
         divider()
         sw("Crash log", prefs.crashLog) { prefs.crashLog = it }
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Settings").setView(ScrollView(this).apply { addView(layout) }).setPositiveButton("Oke", null).show()
