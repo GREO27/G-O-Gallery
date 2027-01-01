@@ -25,7 +25,7 @@ class SettingsActivity : AppCompatActivity() {
         row("View type", if (prefs.viewList) "List" else "Columns") { tv -> pick("View type", arrayOf("List","Columns"), if (prefs.viewList) 0 else 1, tv, "View type") { prefs.viewList = it == 0; arrayOf("List","Columns")[it] } }
         row("Sort", arrayOf("Date","Name","Size","Duration")[prefs.sort]) { tv ->
             val names = arrayOf("Date","Name","Size","Duration")
-            val pairs = arrayOf(arrayOf("Newer","Oldest"), arrayOf("A to Z","Z to A"), arrayOf("bigger","smaller"), arrayOf("Longest","Shortest"))
+            val pairs = arrayOf(arrayOf("Newest","Oldest"), arrayOf("A to Z","Z to A"), arrayOf("Largest","Smallest"), arrayOf("Longest","Shortest"))
             val custom = prefs.folderSorts.isNotEmpty()
             val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48,16,48,0) }
             val group = android.widget.RadioGroup(this)
@@ -33,7 +33,7 @@ class SettingsActivity : AppCompatActivity() {
                 val rowLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(0,8,0,8) }
                 rowLayout.addView(android.widget.RadioButton(this).apply { id = android.view.View.generateViewId(); text = name; isChecked = !custom && prefs.sort == i; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                     setOnClickListener { prefs.sort = i; prefs.folderSorts = ""; prefs.folderOrder = ""; tv.text = "Sort\n" + name } })
-                rowLayout.addView(com.google.android.material.button.MaterialButton(this).apply { text = if (prefs.sortAsc) pairs[i][1] else pairs[i][0]; maxLines = 1; alpha = if (!custom && prefs.sort == i) 1f else 0.4f; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.5f); maxLines = 1
+                rowLayout.addView(com.google.android.material.button.MaterialButton(this).apply { text = if (prefs.sortAsc) pairs[i][1] else pairs[i][0]; maxLines = 1; alpha = 1f; isEnabled = true; isClickable = true; ellipsize = null; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.5f); maxLines = 1
                     setOnClickListener { prefs.sortAsc = !prefs.sortAsc; text = if (prefs.sortAsc) pairs[i][1] else pairs[i][0] } })
                 group.addView(rowLayout)
             }
