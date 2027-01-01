@@ -31,6 +31,7 @@ class MainActivity : AppCompatActivity() {
     private var prevFolder: Folder? = null
     private var lastRefresh = 0L
     private var allMode = false
+    private var settingsSnapshot: String? = null
     private var savedScroll: android.os.Parcelable? = null
     private val pool = Executors.newFixedThreadPool(3)
     private val thumbCache = mutableMapOf<String, android.graphics.Bitmap>()
