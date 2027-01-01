@@ -248,6 +248,33 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             lv.clipToOutline = true
         } catch (_: Exception) {}
     }
+    
+    private fun showRoundedMenu(anchor: View, items: List<Pair<String, () -> Unit>>, dark: Boolean = false) {
+        val d = resources.displayMetrics.density
+        val isDark = dark || (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val card = com.google.android.material.card.MaterialCardView(this).apply {
+            radius = 16f * d; cardElevation = 8f * d; strokeWidth = 0; preventCornerOverlap = false; clipToOutline = true
+            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+            setCardBackgroundColor(android.graphics.Color.parseColor(if (isDark) "#22252B" else "#F3F5F8"))
+        }
+        val layout = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; minimumWidth = (200 * d).toInt() }
+        lateinit var pw: android.widget.PopupWindow
+        items.forEach { (label, action) ->
+            layout.addView(android.widget.TextView(this).apply {
+                text = label; textSize = 15f
+                setTextColor(android.graphics.Color.parseColor(if (isDark) "#FFFFFF" else "#1C1B1F"))
+                setPadding((20*d).toInt(), (14*d).toInt(), (24*d).toInt(), (14*d).toInt())
+                val tv = android.util.TypedValue(); theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true); setBackgroundResource(tv.resourceId)
+                setOnClickListener { pw.dismiss(); action() }
+            })
+        }
+        card.addView(layout)
+        pw = android.widget.PopupWindow(card, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
+            isOutsideTouchable = true
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        }
+        pw.showAsDropDown(anchor, 0, (4*d).toInt(), android.view.Gravity.END)
+    }
     private fun showMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
         listOf("Change orientation","Aspect ratio","Slideshow","Speed",sleepLabel(),"Decoder: ${decoderLabel()} (aktif: ${mpv?.getPropertyString("hwdec-current") ?: hwdec()})").forEach { menu.menu.add(it) }
