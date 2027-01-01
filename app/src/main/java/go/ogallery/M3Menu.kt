@@ -10,7 +10,7 @@ object M3Menu {
         val d = ctx.resources.displayMetrics.density
         val isDark = dark || (ctx.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
         val card = MaterialCardView(ctx).apply {
-            radius = 16f*d; cardElevation = 6f*d; strokeWidth = 0; preventCornerOverlap = false
+            radius = 16f*d; cardElevation = 0f; strokeWidth = 0; preventCornerOverlap = false
             setCardBackgroundColor(Color.parseColor(if (isDark) "#1D1F24" else "#F7F8FA"))
             minimumWidth = (200*d).toInt()
         }
@@ -24,7 +24,7 @@ object M3Menu {
                 setPadding((12*d).toInt(),0,(12*d).toInt(),0); background=ripple
                 layoutParams=LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             }
-            row.addView(TextView(ctx).apply { text=label; textSize=14f; maxLines=1; setTextColor(Color.parseColor(if(isDark)"#F2F2F7" else "#1C1B1F")); layoutParams=LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT) })
+            row.addView(TextView(ctx).apply { text=label; textSize=14f; maxLines=1; setTextColor(Color.parseColor(if(isDark)"#F2F2F7" else "#1C1B1F")); layoutParams=LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) })
             row.setOnClickListener { pw.dismiss(); action() }
             layout.addView(row)
         }
