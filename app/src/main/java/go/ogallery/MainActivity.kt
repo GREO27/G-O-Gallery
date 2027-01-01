@@ -282,7 +282,7 @@ class MainActivity : AppCompatActivity() {
         pw.showAsDropDown(anchor, 0, (4*d).toInt(), android.view.Gravity.END)
     }
     private fun showMenu(anchor: View) {
-        val titles = mutableListOf("Refresh", "Sort by", "Change view type")
+        val titles = mutableListOf("Refresh", "Sort by")
         if (current != null) titles.add("Hide folder thumbnail: " + if (prefs.hiddenThumbFolders.lines().contains(current!!.path)) "On" else "Off")
         titles.add("Settings")
         showRoundedMenu(anchor, titles.map { title -> title to { onMenuTitle(title) } })
@@ -332,7 +332,7 @@ class MainActivity : AppCompatActivity() {
                     prefs.hiddenThumbFolders = set.joinToString("\n")
                 }
                 "Refresh" -> load()
-                "Settings" -> showSettings()
+                "Settings" -> startActivity(android.content.Intent(this, SettingsActivity::class.java))
             }
     }
 
