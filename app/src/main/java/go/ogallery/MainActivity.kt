@@ -332,7 +332,7 @@ class MainActivity : AppCompatActivity() {
                     prefs.hiddenThumbFolders = set.joinToString("\n")
                 }
                 "Refresh" -> load()
-                "Settings" -> startActivity(android.content.Intent(this, SettingsActivity::class.java))
+                "Settings" -> { settingsSnapshot = "${prefs.theme}|${prefs.homeAll}|${prefs.viewList}|${prefs.sort}"; startActivity(android.content.Intent(this, SettingsActivity::class.java)) }
             }
     }
 
@@ -441,6 +441,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onResume() { super.onResume(); val snap = settingsSnapshot; if (snap != null) { val now = "${prefs.theme}|${prefs.homeAll}|${prefs.viewList}|${prefs.sort}"; if (now != snap) load(); settingsSnapshot = null } }
     inner class FolderAdapter(val items: MutableList<Folder>) : RecyclerView.Adapter<FolderAdapter.H>() {
         inner class H(val bind: ItemFolderBinding) : RecyclerView.ViewHolder(bind.root)
         override fun onCreateViewHolder(p: ViewGroup, t: Int): H {
