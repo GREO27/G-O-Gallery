@@ -6,8 +6,8 @@ android {
         applicationId = "go.vidplayer"
         minSdk = 26
         targetSdk = 36
-        versionCode = 122
-        versionName = "1.4.3"
+        versionCode = 123
+        versionName = "1.4.4"
         ndk { abiFilters += "arm64-v8a" }
     }
     buildTypes { release { isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt")) } }
