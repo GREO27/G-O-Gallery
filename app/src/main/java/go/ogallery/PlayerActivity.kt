@@ -275,16 +275,26 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         }
         pw.showAsDropDown(anchor, 0, (4*d).toInt(), android.view.Gravity.END)
     }
+    
+    private fun showDialogImmersive(builder: com.google.android.material.dialog.MaterialAlertDialogBuilder): androidx.appcompat.app.AlertDialog {
+        val d = builder.create()
+        val isLand = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        if (isLand && android.os.Build.VERSION.SDK_INT < 30) d.window?.setFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        d.show()
+        if (isLand && android.os.Build.VERSION.SDK_INT < 30) { @Suppress("DEPRECATION") d.window?.decorView?.systemUiVisibility = window.decorView.systemUiVisibility; d.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) }
+        d.setOnDismissListener { window.decorView.postDelayed({ applyImmersive() }, 80L) }
+        return d
+    }
     private fun showMenu(anchor: View) {
-        val menu = PopupMenu(this, anchor)
-        listOf("Change orientation","Aspect ratio","Slideshow","Speed",sleepLabel(),"Decoder: ${decoderLabel()} (aktif: ${mpv?.getPropertyString("hwdec-current") ?: hwdec()})").forEach { menu.menu.add(it) }
-        menu.setOnMenuItemClickListener {
-            when (it.title.toString().substringBefore(':')) {
+        val titles = listOf("Change orientation","Aspect ratio","Slideshow","Speed",sleepLabel(),"Decoder: ${decoderLabel()} (aktif: ${mpv?.getPropertyString("hwdec-current") ?: hwdec()})")
+        showRoundedMenu(anchor, titles.map { title -> title to { onMenuTitle(title) } }, dark = true)
+    }
+    private fun onMenuTitle(title: String) {
+            when (title.substringBefore(':')) {
                 "Rename" -> rename(); "Speed" -> speedPicker(); "Aspect ratio" -> aspectPicker()
                 "Change orientation" -> requestedOrientation = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                 "Slideshow" -> slideshowDialog(); "Sleep timer" -> sleepTimerDialog(); "Decoder" -> decoderPicker()
-            }; true
-        }; menu.show(); clipPopup(menu)
+            }
     }
     private fun sleepLabel(): String {
         if (sleepEndAtMs == -1L) return "Sleep timer: End"

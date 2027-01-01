@@ -281,12 +281,13 @@ class MainActivity : AppCompatActivity() {
         pw.showAsDropDown(anchor, 0, (4*d).toInt(), android.view.Gravity.END)
     }
     private fun showMenu(anchor: View) {
-        val menu = PopupMenu(this, anchor)
-        menu.menu.add("Refresh"); menu.menu.add("Sort by"); menu.menu.add("Change view type")
-        if (current != null) menu.menu.add("Hide folder thumbnail: " + if (prefs.hiddenThumbFolders.lines().contains(current!!.path)) "On" else "Off")
-        menu.menu.add("Settings")
-        menu.setOnMenuItemClickListener {
-            when (it.title) {
+        val titles = mutableListOf("Refresh", "Sort by", "Change view type")
+        if (current != null) titles.add("Hide folder thumbnail: " + if (prefs.hiddenThumbFolders.lines().contains(current!!.path)) "On" else "Off")
+        titles.add("Settings")
+        showRoundedMenu(anchor, titles.map { title -> title to { onMenuTitle(title) } })
+    }
+    private fun onMenuTitle(title: String) {
+            when (title) {
                 "Sort by" -> {
                     val items = arrayOf("Date", "Name", "Size", "Duration")
                     var onlyThis = current != null
@@ -332,9 +333,8 @@ class MainActivity : AppCompatActivity() {
                 "Refresh" -> load()
                 "Settings" -> showSettings()
             }
-            true
-        }
-        menu.show(); clipPopup(menu)
+    }
+    private fun unusedMenu() {
         try {
             val f = menu.javaClass.getDeclaredField("mPopup"); f.isAccessible = true
             val popup = f.get(menu); val lf = popup.javaClass.getDeclaredField("mDropDownList"); lf.isAccessible = true
