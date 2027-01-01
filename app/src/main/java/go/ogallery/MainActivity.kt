@@ -403,6 +403,12 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton(android.R.string.ok, null).show()
     }
 
+    private fun thumbFolder(videos: List<Video>, iv: ImageView) {
+        val first = videos.firstOrNull() ?: return
+        thumb(first, iv)
+        iv.postDelayed({ if (iv.drawable == null && videos.size > 1) thumb(videos[1], iv) }, 1500)
+        iv.postDelayed({ if (iv.drawable == null && videos.size > 2) thumb(videos[2], iv) }, 3000)
+    }
     private fun thumb(video: Video, iv: ImageView) {
         iv.tag = video.path; ThumbCache.memory.get(ThumbCache.key(video.path, video.date, video.size))?.let { iv.setImageBitmap(it); return }
         iv.outlineProvider = object : ViewOutlineProvider() {
@@ -460,7 +466,7 @@ class MainActivity : AppCompatActivity() {
                 h.bind.duration.visibility = View.GONE; h.bind.count.visibility = View.VISIBLE; h.bind.count.text = f.videos.size.toString()
             }
             h.bind.thumb.setImageBitmap(null)
-            if (!prefs.hiddenThumbFolders.lines().contains(f.path)) f.videos.take(3).forEachIndexed { idx, v -> if (idx == 0) thumb(v, h.bind.thumb) }
+            if (!prefs.hiddenThumbFolders.lines().contains(f.path)) thumbFolder(f.videos.take(3), h.bind.thumb)
             h.bind.root.setOnClickListener { savedScroll = b.grid.layoutManager?.onSaveInstanceState(); current = f; showVideos(f.videos, f.name) }
         }
     }
