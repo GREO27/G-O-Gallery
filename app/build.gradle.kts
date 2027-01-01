@@ -3,11 +3,11 @@ android {
     namespace = "go.ogallery"
     compileSdk = 36
     defaultConfig {
-        applicationId = "go.ogallery"
+        applicationId = "go.vidplayer"
         minSdk = 26
         targetSdk = 36
-        versionCode = 102
-        versionName = "1.2.3"
+        versionCode = 103
+        versionName = "1.2.4"
         ndk { abiFilters += "arm64-v8a" }
     }
     buildTypes { release { isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt")) } }
