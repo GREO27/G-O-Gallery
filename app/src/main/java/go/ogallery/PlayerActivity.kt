@@ -234,6 +234,20 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             }
         }
     }
+    
+    private fun clipPopup(menu: android.widget.PopupMenu) {
+        try {
+            val f = menu.javaClass.getDeclaredField("mPopup"); f.isAccessible = true
+            val popup = f.get(menu)
+            val m = popup.javaClass.getDeclaredMethod("getListView"); m.isAccessible = true
+            val lv = m.invoke(popup) as android.view.View
+            val r = 16 * resources.displayMetrics.density
+            lv.outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: android.view.View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, r) }
+            }
+            lv.clipToOutline = true
+        } catch (_: Exception) {}
+    }
     private fun showMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
         listOf("Change orientation","Aspect ratio","Slideshow","Speed",sleepLabel(),"Decoder: ${decoderLabel()} (aktif: ${mpv?.getPropertyString("hwdec-current") ?: hwdec()})").forEach { menu.menu.add(it) }
@@ -243,7 +257,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
                 "Change orientation" -> requestedOrientation = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                 "Slideshow" -> slideshowDialog(); "Sleep timer" -> sleepTimerDialog(); "Decoder" -> decoderPicker()
             }; true
-        }; menu.show()
+        }; menu.show(); clipPopup(menu)
     }
     private fun sleepLabel(): String {
         if (sleepEndAtMs == -1L) return "Sleep timer: End"

@@ -239,6 +239,20 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
+    
+    private fun clipPopup(menu: android.widget.PopupMenu) {
+        try {
+            val f = menu.javaClass.getDeclaredField("mPopup"); f.isAccessible = true
+            val popup = f.get(menu)
+            val m = popup.javaClass.getDeclaredMethod("getListView"); m.isAccessible = true
+            val lv = m.invoke(popup) as android.view.View
+            val r = 16 * resources.displayMetrics.density
+            lv.outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: android.view.View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, r) }
+            }
+            lv.clipToOutline = true
+        } catch (_: Exception) {}
+    }
     private fun showMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
         menu.menu.add("Refresh"); menu.menu.add("Sort by"); menu.menu.add("Change view type")
@@ -293,7 +307,7 @@ class MainActivity : AppCompatActivity() {
             }
             true
         }
-        menu.show()
+        menu.show(); clipPopup(menu)
         try {
             val f = menu.javaClass.getDeclaredField("mPopup"); f.isAccessible = true
             val popup = f.get(menu); val lf = popup.javaClass.getDeclaredField("mDropDownList"); lf.isAccessible = true
