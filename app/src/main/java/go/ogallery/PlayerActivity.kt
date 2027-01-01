@@ -70,7 +70,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         b.btnHide.setOnClickListener { toggleSub() }
         b.btnHide.setOnLongClickListener { showSubtitleMenu(); true }
         b.btnMenu.setOnClickListener { showMenu(it) }
-        setupGestures()
+        bottomScrimBg = b.bottomBar.background; applyGradientVisibility(); setupGestures()
         b.seek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) { if (fromUser) b.time.text = fmt(progress.toLong()) }; override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}; override fun onStopTrackingTouch(sb: android.widget.SeekBar?) { mpv?.setPropertyDouble("time-pos", (sb?.progress ?: 0) / 1000.0) } })
         initMpv(); handler.post(progress)
     }
