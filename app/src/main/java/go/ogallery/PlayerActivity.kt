@@ -201,12 +201,21 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             }
         }
     }
+    private fun isInVerticalSafeZone(y: Float, viewHeight: Int): Boolean {
+        val d = resources.displayMetrics.density
+        val land = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        var safeTop = if (land) 48f * d else 72f * d
+        var safeBottom = 84f * d
+        if (b.topBar.visibility == android.view.View.VISIBLE) safeTop = maxOf(safeTop, b.topBar.bottom.toFloat())
+        if (b.bottomBar.visibility == android.view.View.VISIBLE) safeBottom = maxOf(safeBottom, (viewHeight - b.bottomBar.top).toFloat())
+        return y in safeTop..(viewHeight - safeBottom)
+    }
     private fun setupGestures() {
         var downX = 0f; var downY = 0f; var downTime = 0L; var lastTap = 0L; var holding = false
         val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         b.gestureView.setOnTouchListener { v, e ->
             when (e.action) {
-                MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y; downTime = System.currentTimeMillis()
+                MotionEvent.ACTION_DOWN -> { if (!isInVerticalSafeZone(e.y, v.height)) return@setOnTouchListener false; downX = e.x; downY = e.y; downTime = System.currentTimeMillis()
                     if (prefs.holdSpeed && (e.x < v.width * 0.25f || e.x > v.width * 0.75f)) {
                         handler.postDelayed({ holding = true; mpv?.setPropertyDouble("speed", 2.0); toast("2x") }, 400)
                     }; true }
