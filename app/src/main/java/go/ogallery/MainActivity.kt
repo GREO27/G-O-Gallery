@@ -242,46 +242,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     
-    private fun clipPopup(menu: android.widget.PopupMenu) {
-        try {
-            val f = menu.javaClass.getDeclaredField("mPopup"); f.isAccessible = true
-            val popup = f.get(menu)
-            val m = popup.javaClass.getDeclaredMethod("getListView"); m.isAccessible = true
-            val lv = m.invoke(popup) as android.view.View
-            val r = 16 * resources.displayMetrics.density
-            lv.outlineProvider = object : android.view.ViewOutlineProvider() {
-                override fun getOutline(v: android.view.View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, r) }
-            }
-            lv.clipToOutline = true
-        } catch (_: Exception) {}
-    }
     
-    private fun showRoundedMenu(anchor: View, items: List<Pair<String, () -> Unit>>, dark: Boolean = false) {
-        val d = resources.displayMetrics.density
-        val isDark = dark || (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
-        val card = com.google.android.material.card.MaterialCardView(this).apply {
-            radius = 20f * d; cardElevation = 0f; strokeWidth = 0; preventCornerOverlap = false; clipToOutline = true
-            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-            setCardBackgroundColor(android.graphics.Color.parseColor(if (isDark) "#22252B" else "#F3F5F8"))
-        }
-        val layout = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; minimumWidth = (240 * d).toInt() }
-        lateinit var pw: android.widget.PopupWindow
-        items.forEach { (label, action) ->
-            layout.addView(android.widget.TextView(this).apply {
-                text = label; textSize = 15f
-                setTextColor(android.graphics.Color.parseColor(if (isDark) "#FFFFFF" else "#1C1B1F"))
-                setPadding((20*d).toInt(), (16*d).toInt(), (20*d).toInt(), (16*d).toInt()); setCompoundDrawablesWithIntrinsicBounds(0,0,R.drawable.ic_more,0); compoundDrawablePadding=(16*d).toInt(); gravity=android.view.Gravity.CENTER_VERTICAL
-                val tv = android.util.TypedValue(); theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true); setBackgroundResource(tv.resourceId)
-                setOnClickListener { pw.dismiss(); action() }
-            })
-        }
-        card.addView(layout)
-        pw = android.widget.PopupWindow(card, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
-            isOutsideTouchable = true
-            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
-        }
-        pw.showAsDropDown(anchor, 0, (4*d).toInt(), android.view.Gravity.END)
-    }
+    private fun showRoundedMenu(anchor: View, items: List<Pair<String, () -> Unit>>, dark: Boolean = false) { M3Menu.show(this, anchor, items, dark) }
     private fun showMenu(anchor: View) {
         val titles = mutableListOf("Refresh", "Sort by")
         if (current != null) titles.add("Hide folder thumbnail: " + if (prefs.hiddenThumbFolders.lines().contains(current!!.path)) "On" else "Off")

@@ -11,7 +11,7 @@ class SettingsActivity : AppCompatActivity() {
             val d = resources.displayMetrics.density
             val tv = TextView(this).apply { text = "$label\n$value"; textSize = 16f; setPadding((24*d).toInt(),(8*d).toInt(),(24*d).toInt(),(8*d).toInt()); gravity = android.view.Gravity.CENTER_VERTICAL }
             val card = com.google.android.material.card.MaterialCardView(this).apply {
-                radius = 28f * d; cardElevation = 0f; strokeWidth = 0; preventCornerOverlap = false
+                radius = 16f * d; setCardBackgroundColor(com.google.android.material.color.MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceContainer, android.graphics.Color.GRAY)); cardElevation = 0f; strokeWidth = 0; preventCornerOverlap = false
                 layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (56*d).toInt()).apply { bottomMargin = (8*d).toInt() }
                 setOnClickListener { click(tv) }; addView(tv)
             }
@@ -27,7 +27,14 @@ class SettingsActivity : AppCompatActivity() {
         row("Decoder bawaan", when(prefs.defaultDecoder){"hw"->"HW";"sw"->"SW";else->"HW+"}) { tv -> pick("Decoder bawaan", arrayOf("HW","HW+","SW"), listOf("hw","hw_plus","sw").indexOf(prefs.defaultDecoder), tv, "Decoder bawaan") { prefs.defaultDecoder = listOf("hw","hw_plus","sw")[it]; arrayOf("HW","HW+","SW")[it] } }
         row("Double tap seek", "${prefs.tapSeconds} seconds") { tv -> pick("Double tap seek", arrayOf("5","10","15","30","60"), listOf(5,10,15,30,60).indexOf(prefs.tapSeconds).coerceAtLeast(0), tv, "Double tap seek") { prefs.tapSeconds = listOf(5,10,15,30,60)[it]; "${prefs.tapSeconds} seconds" } }
         fun sw(label: String, cur: Boolean, on: (Boolean) -> Unit) {
-            list.addView(com.google.android.material.materialswitch.MaterialSwitch(this).apply { text = label; isChecked = cur; setPadding(24,20,24,20); setOnCheckedChangeListener { _, v -> on(v) } })
+            val d = resources.displayMetrics.density
+            val card = com.google.android.material.card.MaterialCardView(this).apply {
+                radius = 16f*d; cardElevation=0f; strokeWidth=0; preventCornerOverlap=false
+                setCardBackgroundColor(com.google.android.material.color.MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceContainer, android.graphics.Color.GRAY))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply{ bottomMargin=(8*d).toInt() }
+                addView(com.google.android.material.materialswitch.MaterialSwitch(this@SettingsActivity).apply { text=label; isChecked=cur; setPadding(24,20,24,20); setOnCheckedChangeListener{_,v->on(v)} })
+            }
+            list.addView(card)
         }
         sw("Immersive view", prefs.immersive) { prefs.immersive = it }
         sw("Background play", prefs.backgroundPlay) { prefs.backgroundPlay = it }

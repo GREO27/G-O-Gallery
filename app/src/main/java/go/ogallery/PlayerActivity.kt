@@ -244,56 +244,8 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         }
     }
     
-    private fun clipPopup(menu: android.widget.PopupMenu) {
-        try {
-            val f = menu.javaClass.getDeclaredField("mPopup"); f.isAccessible = true
-            val popup = f.get(menu)
-            val m = popup.javaClass.getDeclaredMethod("getListView"); m.isAccessible = true
-            val lv = m.invoke(popup) as android.view.View
-            val r = 16 * resources.displayMetrics.density
-            lv.outlineProvider = object : android.view.ViewOutlineProvider() {
-                override fun getOutline(v: android.view.View, o: android.graphics.Outline) { o.setRoundRect(0, 0, v.width, v.height, r) }
-            }
-            lv.clipToOutline = true
-        } catch (_: Exception) {}
-    }
     
-    private fun showRoundedMenu(anchor: View, items: List<Pair<String, () -> Unit>>, dark: Boolean = false) {
-        val d = resources.displayMetrics.density
-        val isDark = dark || (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
-        val card = com.google.android.material.card.MaterialCardView(this).apply {
-            radius = 20f * d; cardElevation = 0f; strokeWidth = 0; preventCornerOverlap = false; clipToOutline = true
-            outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-            setCardBackgroundColor(android.graphics.Color.parseColor(if (isDark) "#22252B" else "#F3F5F8"))
-        }
-        val layout = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL; minimumWidth = (240 * d).toInt() }
-        lateinit var pw: android.widget.PopupWindow
-        items.forEach { (label, action) ->
-            layout.addView(android.widget.TextView(this).apply {
-                text = label; textSize = 15f
-                setTextColor(android.graphics.Color.parseColor(if (isDark) "#FFFFFF" else "#1C1B1F"))
-                setPadding((20*d).toInt(), (16*d).toInt(), (20*d).toInt(), (16*d).toInt()); setCompoundDrawablesWithIntrinsicBounds(0,0,R.drawable.ic_more,0); compoundDrawablePadding=(16*d).toInt(); gravity=android.view.Gravity.CENTER_VERTICAL
-                val tv = android.util.TypedValue(); theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true); setBackgroundResource(tv.resourceId)
-                setOnClickListener { pw.dismiss(); action() }
-            })
-        }
-        card.addView(layout)
-        pw = android.widget.PopupWindow(card, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
-            isOutsideTouchable = true
-            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
-        }
-        pw.showAsDropDown(anchor, 0, (4*d).toInt(), android.view.Gravity.END)
-    }
-    
-    private fun showDialogImmersive(builder: com.google.android.material.dialog.MaterialAlertDialogBuilder): androidx.appcompat.app.AlertDialog {
-        val d = builder.create()
-        val isLand = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        if (isLand && android.os.Build.VERSION.SDK_INT < 30) d.window?.setFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
-        d.show()
-        if (isLand && android.os.Build.VERSION.SDK_INT < 30) { d.window?.decorView?.systemUiVisibility = window.decorView.systemUiVisibility; d.window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) }
-        d.setOnDismissListener { window.decorView.postDelayed({ applyImmersive() }, 80L) }
-        return d
-    }
+    private fun showRoundedMenu(anchor: View, items: List<Pair<String, () -> Unit>>, dark: Boolean = false) { M3Menu.show(this, anchor, items, dark) }
     private fun showMenu(anchor: View) {
         val titles = listOf("Change orientation","Aspect ratio","Slideshow","Speed",sleepLabel(),"Decoder: ${decoderLabel()} (aktif: ${mpv?.getPropertyString("hwdec-current") ?: hwdec()})")
         showRoundedMenu(anchor, titles.map { title -> title to { onMenuTitle(title) } }, dark = true)
