@@ -93,7 +93,7 @@ class DoomscrollFolderActivity : AppCompatActivity() {
             MediaStore.Video.Media.DATA, MediaStore.Video.Media.DISPLAY_NAME, MediaStore.Video.Media._ID,
             MediaStore.Video.Media.DURATION, MediaStore.Video.Media.DATE_MODIFIED, MediaStore.Video.Media.SIZE
         )
-        contentResolver.query(
+        try { contentResolver.query(
             MediaStore.Video.Media.EXTERNAL_CONTENT_URI, cols, null, null,
             MediaStore.Video.Media.DATE_MODIFIED + " DESC"
         )?.use { c ->
@@ -107,7 +107,7 @@ class DoomscrollFolderActivity : AppCompatActivity() {
                     )
                 )
             }
-        }
+        } } catch (_: SecurityException) { return emptyList() }
         return list
     }
 

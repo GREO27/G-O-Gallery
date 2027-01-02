@@ -33,6 +33,8 @@ class MainActivity : AppCompatActivity() {
     private var allMode = false
     private var settingsSnapshot: String? = null
     private var savedScroll: android.os.Parcelable? = null
+    private var permDeniedOnce = false
+    private var firstLoad = true
     private val pool = Executors.newFixedThreadPool(3)
     private val thumbCache = mutableMapOf<String, android.graphics.Bitmap>()
     private val qualityCache = mutableMapOf<String,String>()
@@ -85,8 +87,9 @@ class MainActivity : AppCompatActivity() {
         androidx.recyclerview.widget.ItemTouchHelper(object : androidx.recyclerview.widget.ItemTouchHelper.SimpleCallback(
             androidx.recyclerview.widget.ItemTouchHelper.UP or androidx.recyclerview.widget.ItemTouchHelper.DOWN or
             androidx.recyclerview.widget.ItemTouchHelper.LEFT or androidx.recyclerview.widget.ItemTouchHelper.RIGHT, 0) {
-            override fun isLongPressDragEnabled() = current == null && !allMode && b.grid.adapter is FolderAdapter
+            override fun isLongPressDragEnabled() = current == null && !allMode && b.grid.adapter is FolderAdapter && b.search.text.isNullOrEmpty()
             override fun onMove(rv: RecyclerView, vh: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder): Boolean {
+                if (!b.search.text.isNullOrEmpty()) return false // subset filter: jangan timpa urutan tersimpan
                 val adapter = rv.adapter as? FolderAdapter ?: return false
                 val from = vh.bindingAdapterPosition; val to = target.bindingAdapterPosition
                 if (from < 0 || to < 0) return false
@@ -112,15 +115,41 @@ class MainActivity : AppCompatActivity() {
             override fun beforeTextChanged(a: CharSequence?, b1: Int, c: Int, d: Int) {}
             override fun onTextChanged(a: CharSequence?, b1: Int, c: Int, d: Int) {}
         })
-        val perm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
-        if (checkSelfPermission(perm) != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(this, arrayOf(perm), 1)
-        } else load()
+        b.empty.setOnClickListener { if (hasVideoPermission()) load() else requestVideoPermission() }
+        if (hasVideoPermission()) load() else requestVideoPermission()
+    }
+
+    private fun videoPermissions(): Array<String> = when {
+        Build.VERSION.SDK_INT >= 34 -> arrayOf(Manifest.permission.READ_MEDIA_VIDEO, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+        Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_VIDEO)
+        else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+    }
+    private fun hasVideoPermission(): Boolean =
+        videoPermissions().any { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+    private fun requestVideoPermission() {
+        // Ditolak permanen: requestPermissions tidak menampilkan dialog lagi, arahkan ke Settings.
+        val perm = videoPermissions()[0]
+        if (permDeniedOnce && !ActivityCompat.shouldShowRequestPermissionRationale(this, perm)) {
+            try {
+                startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + packageName)))
+            } catch (_: Exception) {}
+        } else ActivityCompat.requestPermissions(this, videoPermissions(), 1)
+    }
+    private fun showPermissionDenied() {
+        permDeniedOnce = true
+        folders = emptyList(); current = null; allMode = false
+        b.title.visibility = View.GONE
+        b.grid.adapter = FolderAdapter(mutableListOf())
+        b.empty.text = "Izin akses video ditolak. Ketuk untuk memberi izin."
+        b.empty.visibility = View.VISIBLE
     }
 
     override fun onRequestPermissionsResult(r: Int, p: Array<out String>, g: IntArray) {
         super.onRequestPermissionsResult(r, p, g)
-        if (g.firstOrNull() == PackageManager.PERMISSION_GRANTED) load()
+        if (r != 1) return
+        if (g.any { it == PackageManager.PERMISSION_GRANTED }) { b.empty.text = "No videos"; load() }
+        else showPermissionDenied()
     }
 
     @Deprecated("Deprecated in Java")
@@ -150,7 +179,7 @@ class MainActivity : AppCompatActivity() {
                         Video(parts[1], File(parts[1]).name, folder, 0, 0, 0)
                     })
                 }
-            showFolders()
+            if (current == null && !allMode) showFolders()
         }
         pool.execute {
             val videos = queryVideos()
@@ -159,18 +188,28 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 b.refreshBar.visibility = View.GONE
                 folders = grouped
-                if (prefs.homeAll && current == null && !allMode) {
-                    allMode = true; showVideos(grouped.flatMap { it.videos }, "All videos")
-                } else if (current == null && !allMode) showFolders()
+                when {
+                    allMode -> showVideos(grouped.flatMap { it.videos }, "All videos")
+                    current != null -> {
+                        val updated = grouped.firstOrNull { it.path == current!!.path }
+                        if (updated != null) { current = updated; showVideos(updated.videos, updated.name) }
+                        else { current = null; showFolders() }
+                    }
+                    prefs.homeAll && firstLoad -> { allMode = true; showVideos(grouped.flatMap { it.videos }, "All videos") }
+                    b.search.text.isNullOrEmpty() -> showFolders()
+                    else -> filter(b.search.text.toString())
+                }
+                firstLoad = false
             }
         }
     }
 
     private fun queryVideos(): List<Video> {
         val list = mutableListOf<Video>()
+        if (!hasVideoPermission()) return list
         val cols = arrayOf(MediaStore.Video.Media.DATA, MediaStore.Video.Media.DISPLAY_NAME, MediaStore.Video.Media._ID,
             MediaStore.Video.Media.DURATION, MediaStore.Video.Media.DATE_MODIFIED, MediaStore.Video.Media.SIZE)
-        contentResolver.query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, cols, null, null,
+        try { contentResolver.query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, cols, null, null,
             MediaStore.Video.Media.DATE_MODIFIED + " DESC")?.use { c ->
             while (c.moveToNext()) {
                 val path = c.getString(0) ?: continue
@@ -178,7 +217,7 @@ class MainActivity : AppCompatActivity() {
                 list.add(Video(path, c.getString(1) ?: File(path).name, File(path).parent ?: "",
                     c.getLong(3), c.getLong(4), c.getLong(5), c.getLong(2)))
             }
-        }
+        } } catch (_: SecurityException) { return emptyList() }
         return list
     }
 
@@ -223,7 +262,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun filter(q: String) {
         if (current != null || allMode) return
-        val f = if (q.isEmpty()) folders else folders.filter { it.name.contains(q, true) }
+        val f = if (q.isEmpty()) sortFolders(folders) else folders.filter { it.name.contains(q, true) }
+        b.title.visibility = View.GONE
+        b.empty.text = "No videos"
+        b.empty.visibility = if (f.isEmpty()) View.VISIBLE else View.GONE
         b.grid.adapter = FolderAdapter(f.toMutableList())
     }
 
@@ -232,6 +274,7 @@ class MainActivity : AppCompatActivity() {
         b.grid.layoutManager = if (prefs.viewList) androidx.recyclerview.widget.LinearLayoutManager(this)
             else GridLayoutManager(this, prefs.columns)
         b.title.visibility = View.GONE
+        b.empty.text = "No videos"
         b.empty.visibility = if (folders.isEmpty()) View.VISIBLE else View.GONE
         b.grid.adapter = FolderAdapter(sortFolders(folders).toMutableList())
         if (restore != null) b.grid.post { b.grid.layoutManager?.onRestoreInstanceState(restore) }
@@ -241,6 +284,8 @@ class MainActivity : AppCompatActivity() {
         b.grid.layoutManager = if (prefs.viewList) androidx.recyclerview.widget.LinearLayoutManager(this) else GridLayoutManager(this, prefs.columns)
         b.title.text = title
         b.title.visibility = View.VISIBLE
+        b.empty.text = "No videos"
+        b.empty.visibility = if (videos.isEmpty()) View.VISIBLE else View.GONE
         b.grid.adapter = VideoAdapter(sortVideos(videos, folderSort(current?.path), folderSortAsc(current?.path)))
     }
 
@@ -465,7 +510,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    override fun onResume() { super.onResume(); val snap = settingsSnapshot; if (snap != null) { val now = "${prefs.theme}|${prefs.homeAll}|${prefs.viewList}|${prefs.sort}|${prefs.sortAsc}|${prefs.folderSorts}"; if (now != snap) load(); settingsSnapshot = null } }
+    override fun onResume() { super.onResume()
+        if (permDeniedOnce && hasVideoPermission()) { permDeniedOnce = false; b.empty.text = "No videos"; load() }
+        val snap = settingsSnapshot; if (snap != null) { val now = "${prefs.theme}|${prefs.homeAll}|${prefs.viewList}|${prefs.sort}|${prefs.sortAsc}|${prefs.folderSorts}"; if (now != snap) load(); settingsSnapshot = null } }
     inner class FolderAdapter(val items: MutableList<Folder>) : RecyclerView.Adapter<FolderAdapter.H>() {
         inner class H(val bind: ItemFolderBinding) : RecyclerView.ViewHolder(bind.root)
         override fun onCreateViewHolder(p: ViewGroup, t: Int): H {

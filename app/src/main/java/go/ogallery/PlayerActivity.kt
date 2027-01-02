@@ -36,7 +36,10 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     private var speed = 1f
     private var aspectMode = 0
     private var decoderMode: String? = null
-    private var externalSub: String? = null; private var currentSubCodec = ""; private var savedPortraitTopInset = 0
+    private var externalSub: String? = null; private var externalSubFor: String? = null; private var externalSubActive = false
+    private var currentSubCodec = ""; private var savedPortraitTopInset = 0
+    private var loadedPath: String? = null; private var savedPos = 0.0; private var savedPaused = false
+    private var contentFd: android.os.ParcelFileDescriptor? = null
     private val hideToastRunnable = Runnable { b.seekToast.animate().cancel(); b.seekToast.animate().alpha(0f).setDuration(100L).withEndAction { b.seekToast.visibility = View.GONE }.start() }
     private var fontPath: String? = null
     private var muted = false
@@ -57,7 +60,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         super.onCreate(s)
         prefs = Prefs(this); b = ActivityPlayerBinding.inflate(layoutInflater); setContentView(b.root); androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false); applyCutoutMode(resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        paths = intent.getStringArrayListExtra("paths") ?: listOfNotNull(intent.data?.path)
+        paths = intent.getStringArrayListExtra("paths") ?: listOfNotNull(intent.data?.let { if (it.scheme == "content") it.toString() else it.path })
         index = intent.getIntExtra("index", 0).coerceIn(0, (paths.size - 1).coerceAtLeast(0))
         val sameFolder = paths.getOrNull(index)?.substringBeforeLast('/')
         if (sameFolder != null) { val cur = paths[index]; paths = paths.filter { it.substringBeforeLast('/') == sameFolder }; index = paths.indexOf(cur).coerceAtLeast(0) }
@@ -90,21 +93,66 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             init(); addObserver(this@PlayerActivity); observeProperty("sub-text", MpvFormat.MPV_FORMAT_STRING); observeProperty("eof-reached", MpvFormat.MPV_FORMAT_FLAG)
         }
         b.mpvSurface.holder.addCallback(object : SurfaceHolder.Callback {
-            override fun surfaceCreated(h: SurfaceHolder) { mpv?.attachSurface(h.surface); loadCurrent() }
+            override fun surfaceCreated(h: SurfaceHolder) {
+                mpv?.attachSurface(h.surface)
+                if (loadedPath != null && loadedPath == paths.getOrNull(index)) {
+                    // File yang sama masih ter-load di mpv: jangan loadfile ulang (restart+autoplay).
+                    val eof = mpv?.getPropertyBoolean("eof-reached") ?: false
+                    val paused = savedPaused || eof
+                    mpv?.setPropertyBoolean("pause", paused)
+                    b.btnPlay.setImageResource(if (paused) R.drawable.ic_play else R.drawable.ic_pause)
+                } else loadCurrent()
+            }
             override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, ht: Int) { mpv?.setPropertyString("android-surface-size", "${w}x$ht") }
-            override fun surfaceDestroyed(h: SurfaceHolder) { mpv?.detachSurface() }
+            override fun surfaceDestroyed(h: SurfaceHolder) {
+                if (loadedPath != null) {
+                    savedPos = mpv?.getPropertyDouble("time-pos") ?: savedPos
+                    savedPaused = mpv?.getPropertyBoolean("pause") ?: savedPaused
+                }
+                mpv?.detachSurface()
+            }
         })
     }
     private fun hwdec() = when (decoderMode ?: prefs.defaultDecoder) { "hw" -> "mediacodec"; "sw" -> "no"; else -> "mediacodec-copy" }
+    // content:// tidak punya path file: buka fd dan kasih mpv fd://N.
+    // fd harus tetap terbuka selama file diputar, ditutup saat ganti file/destroy.
+    private fun loadTarget(path: String): String {
+        val old = contentFd; contentFd = null
+        // mpv memproses loadfile async: fd lama jangan ditutup sebelum replace jalan.
+        if (old != null) handler.postDelayed({ try { old.close() } catch (_: Exception) {} }, 1000)
+        if (!path.startsWith("content://")) return path
+        return try {
+            val fd = contentResolver.openFileDescriptor(android.net.Uri.parse(path), "r")
+            if (fd == null) path else { contentFd = fd; "fd://" + fd.fd }
+        } catch (_: Exception) { path }
+    }
+    private fun displayName(path: String): String {
+        if (!path.startsWith("content://")) return File(path).name
+        return try {
+            contentResolver.query(android.net.Uri.parse(path), arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "Video"
+        } catch (_: Exception) { "Video" }
+    }
     private fun loadCurrent() { eofGuard = false; barsVisible = true; listOf(b.topBar, b.bottomBar).forEach { it.animate().cancel(); it.alpha = 1f; it.visibility = android.view.View.VISIBLE }; applyGradientVisibility();
         if (paths.isEmpty()) return
-        val path = paths[index]; b.title.text = File(path).name
+        val path = paths[index]; b.title.text = displayName(path)
+        loadedPath = path; savedPos = 0.0; savedPaused = false
+        // State subtitle per-video: codec lama tidak boleh bocor ke video berikutnya,
+        // subtitle eksternal hanya untuk video saat ia dipilih.
+        currentSubCodec = ""
+        if (externalSubFor != path) { externalSub = null; externalSubFor = null; externalSubActive = false }
         mpv?.setPropertyString("hwdec", hwdec())
-        mpv?.command(arrayOf("loadfile", path, "replace"))
-        externalSub?.let { mpv?.command(arrayOf("sub-add", it, "select")) }
-        mpv?.setPropertyString("sid", if (subEnabled) lastSid.toString() else "no")
+        mpv?.command(arrayOf("loadfile", loadTarget(path), "replace"))
+        val ext = externalSub
+        if (subEnabled && externalSubActive && ext != null) {
+            mpv?.command(arrayOf("sub-add", ext, "select"))
+            applySubStyle(File(ext).extension)
+        } else {
+            mpv?.setPropertyString("sid", if (subEnabled) lastSid.toString() else "no")
+            applySubStyle()
+        }
         mpv?.setPropertyBoolean("pause", false); b.btnPlay.setImageResource(R.drawable.ic_pause)
-        applyRepeat(); applySubStyle()
+        applyRepeat()
     }
     private fun togglePlay() {
         val paused = mpv?.getPropertyBoolean("pause") ?: false
@@ -129,8 +177,14 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     }
     private fun toggleSub() {
         subEnabled = !subEnabled; b.btnHide.alpha = if (subEnabled) 1f else 0.5f
-        mpv?.setPropertyString("sid", if (subEnabled) lastSid.toString() else "no")
-        applySubStyle(currentSubCodec); toast(if (subEnabled) "Subtitle on" else "Subtitle off")
+        val ext = externalSub
+        if (subEnabled && externalSubActive && ext != null) {
+            mpv?.command(arrayOf("sub-add", ext, "select")); applySubStyle(File(ext).extension)
+        } else {
+            mpv?.setPropertyString("sid", if (subEnabled) lastSid.toString() else "no")
+            applySubStyle(currentSubCodec)
+        }
+        toast(if (subEnabled) "Subtitle on" else "Subtitle off")
     }
     private fun showSubtitleMenu() {
         MaterialAlertDialogBuilder(this).setTitle("Subtitle")
@@ -148,13 +202,13 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             labels.add(listOfNotNull(mpv?.getPropertyString("track-list/$i/title"), mpv?.getPropertyString("track-list/$i/lang"), "[${codec.uppercase()}]").joinToString(" · "))
             ids.add(id); codecs.add(codec)
         }
-        externalSub?.let { labels.add(File(it).name); ids.add(-2); codecs.add(File(it).extension) }
+        if (externalSubFor == paths.getOrNull(index)) externalSub?.let { labels.add(File(it).name); ids.add(-2); codecs.add(File(it).extension) }
         MaterialAlertDialogBuilder(this).setTitle("Pilih trek subtitle")
-            .setSingleChoiceItems(labels.toTypedArray(), if (!subEnabled) 0 else ids.indexOf(lastSid).coerceAtLeast(0)) { d, i ->
+            .setSingleChoiceItems(labels.toTypedArray(), if (!subEnabled) 0 else ids.indexOf(if (externalSubActive) -2 else lastSid).coerceAtLeast(0)) { d, i ->
                 when (ids[i]) {
                     -1 -> { subEnabled = false; mpv?.setPropertyString("sid", "no") }
-                    -2 -> { subEnabled = true; externalSub?.let { mpv?.command(arrayOf("sub-add", it, "select")) } }
-                    else -> { subEnabled = true; lastSid = ids[i]; mpv?.setPropertyInt("sid", ids[i]); applySubStyle(codecs[i]) }
+                    -2 -> { subEnabled = true; externalSubActive = true; externalSub?.let { mpv?.command(arrayOf("sub-add", it, "select")); applySubStyle(File(it).extension) } }
+                    else -> { subEnabled = true; externalSubActive = false; lastSid = ids[i]; mpv?.setPropertyInt("sid", ids[i]); applySubStyle(codecs[i]) }
                 }
                 b.btnHide.alpha = if (subEnabled) 1f else 0.5f; d.dismiss()
             }.show().also { it.setOnDismissListener { window.decorView.post { applyImmersive() } } }
@@ -176,7 +230,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     }
     private fun isRichSub(): Boolean {
         val codec = currentSubCodec.ifEmpty { mpv?.getPropertyString("current-tracks/sub/codec") ?: "" }.lowercase()
-        val ext = externalSub?.let { File(it).extension.lowercase() } ?: ""
+        val ext = if (externalSubActive) externalSub?.let { File(it).extension.lowercase() } ?: "" else ""
         return codec in listOf("ass","ssa","ttml","xml") || ext in listOf("ass","ssa","ttml","xml")
     }
     private fun applySubStyle(codec: String = currentSubCodec) {
@@ -288,7 +342,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             val paused = mpv?.getPropertyBoolean("pause") ?: false
             mpv?.setPropertyString("hwdec", hwdec())
             val curPath = paths.getOrNull(index) ?: run { d.dismiss(); return@setSingleChoiceItems }
-            mpv?.command(arrayOf("loadfile", curPath, "replace"))
+            mpv?.command(arrayOf("loadfile", loadTarget(curPath), "replace"))
             handler.postDelayed({
                 mpv?.setPropertyDouble("time-pos", pos); mpv?.setPropertyBoolean("pause", paused)
                 toast("Decoder: ${decoderLabel()} (aktif: ${mpv?.getPropertyString("hwdec-current") ?: hwdec()})")
@@ -309,6 +363,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     }
     private fun rename() {
         val curPath = paths.getOrNull(index) ?: return
+        if (curPath.startsWith("content://")) { toast("Rename tidak tersedia untuk video dari aplikasi lain"); return }
         val file = File(curPath); val input = EditText(this).apply { setText(file.nameWithoutExtension) }
         MaterialAlertDialogBuilder(this).setTitle("Rename").setView(input).setPositiveButton("OK") { _, _ ->
             val dest = File(file.parent, input.text.toString() + "." + file.extension)
@@ -381,7 +436,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             val out = File(File(cacheDir,"subtitle").apply{mkdirs()}, name)
             contentResolver.openInputStream(uri)?.use { i -> out.outputStream().use { i.copyTo(it) } }
             runOnUiThread {
-                if (req == 4101) { externalSub = out.absolutePath; subEnabled = true; mpv?.command(arrayOf("sub-add", out.absolutePath, "select")); toast("Subtitle: $name") }
+                if (req == 4101) { externalSub = out.absolutePath; externalSubFor = paths.getOrNull(index); externalSubActive = true; subEnabled = true; b.btnHide.alpha = 1f; mpv?.command(arrayOf("sub-add", out.absolutePath, "select")); applySubStyle(out.extension); toast("Subtitle: $name") }
                 else { fontPath = out.absolutePath; applySubStyle() }
             }
         } catch (e: Exception) { runOnUiThread { toast("Failed: ${e.message}") } } }.start()
@@ -449,12 +504,12 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         if (android.os.Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(android.app.NotificationChannel("playback","Playback",android.app.NotificationManager.IMPORTANCE_LOW))
         val open = android.app.PendingIntent.getActivity(this,0,android.content.Intent(this,PlayerActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP),android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
         val n = androidx.core.app.NotificationCompat.Builder(this,"playback").setSmallIcon(R.drawable.ic_play)
-            .setContentTitle(paths.getOrNull(index)?.substringAfterLast('/') ?: "G'O Gallery").setContentIntent(open).setOngoing(true)
+            .setContentTitle(paths.getOrNull(index)?.let { displayName(it) } ?: "G'O Gallery").setContentIntent(open).setOngoing(true)
             .build()
         try { nm.notify(42,n) } catch (_: Exception) {}
     }
     override fun onPause() { super.onPause(); if (!prefs.backgroundPlay) mpv?.setPropertyBoolean("pause", true) }
-    override fun onDestroy() { handler.removeCallbacksAndMessages(null); getSystemService(android.app.NotificationManager::class.java).cancel(42); mpv?.removeObserver(this); mpv?.detachSurface(); mpv?.destroy(); mpv=null; super.onDestroy() }
+    override fun onDestroy() { handler.removeCallbacksAndMessages(null); getSystemService(android.app.NotificationManager::class.java).cancel(42); mpv?.removeObserver(this); mpv?.detachSurface(); mpv?.destroy(); mpv=null; contentFd?.let { try { it.close() } catch (_: Exception) {} }; contentFd = null; super.onDestroy() }
     override fun eventProperty(name: String) {}
     override fun eventProperty(name: String, value: Long) {}
     override fun eventProperty(name: String, value: Double) {}
@@ -468,6 +523,10 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     }
     override fun eventProperty(name: String, value: String) {
         if (name == "sub-text") runOnUiThread {
+            if (!externalSubActive) {
+                val c = mpv?.getPropertyString("current-tracks/sub/codec") ?: ""
+                if (c.isNotEmpty() && c != currentSubCodec) applySubStyle(c)
+            }
             if (!subEnabled || isRichSub()) {
                 if (b.subCustom.text.isNotEmpty() || b.subCustom.visibility != View.GONE) {
                     b.subCustom.text = ""; b.subCustom.visibility = View.GONE; b.subCustom.invalidate()
