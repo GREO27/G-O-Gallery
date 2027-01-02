@@ -546,7 +546,7 @@ class MainActivity : AppCompatActivity() {
         override fun onBindViewHolder(h: RecyclerView.ViewHolder, i: Int) {
             val v = items[i]
             val sec = v.duration / 1000
-            val dur = if (sec > 0) "%d:%02d".format(sec / 60, sec % 60) else ""
+            val dur = when { sec >= 3600 -> "%d:%02d:%02d".format(sec / 3600, (sec % 3600) / 60, sec % 60); sec > 0 -> "%d:%02d".format(sec / 60, sec % 60); else -> "" }
             if (h is HL) {
                 h.bind.name.text = v.name
                 h.bind.duration.text = dur

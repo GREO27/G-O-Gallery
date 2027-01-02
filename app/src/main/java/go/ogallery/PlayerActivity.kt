@@ -39,6 +39,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     private var externalSub: String? = null; private var externalSubFor: String? = null; private var externalSubActive = false
     private var currentSubCodec = ""; private var savedPortraitTopInset = 0
     private var loadedPath: String? = null; private var savedPos = 0.0; private var savedPaused = false
+    private var pendingRedraw = false
     private var seeking = false
     // Restore posisi setelah loadfile (ganti decoder / recreate): diterapkan saat
     // event FILE_LOADED, bukan tebakan waktu. pendingRestoreFor = path tujuannya.
@@ -112,9 +113,18 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
                     val paused = savedPaused || eof
                     mpv?.setPropertyBoolean("pause", paused)
                     b.btnPlay.setImageResource(if (paused) R.drawable.ic_play else R.drawable.ic_pause)
+                    // Surface lama (picker/background) sudah hancur: vo gpu masih
+                    // terikat konteks lama sehingga frame tidak pernah tampil
+                    // (hitam, audio/subtitle jalan). Paksa redraw di surfaceChanged
+                    // setelah ukuran baru terpasang; fallback kalau tidak dipanggil.
+                    pendingRedraw = true
+                    handler.postDelayed({ if (pendingRedraw) { pendingRedraw = false; forceRedraw() } }, 300)
                 } else loadCurrent()
             }
-            override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, ht: Int) { mpv?.setPropertyString("android-surface-size", "${w}x$ht") }
+            override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, ht: Int) {
+                mpv?.setPropertyString("android-surface-size", "${w}x$ht")
+                if (pendingRedraw) { pendingRedraw = false; forceRedraw() }
+            }
             override fun surfaceDestroyed(h: SurfaceHolder) {
                 if (loadedPath != null) {
                     savedPos = mpv?.getPropertyDouble("time-pos") ?: savedPos
@@ -123,6 +133,19 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
                 mpv?.detachSurface()
             }
         })
+    }
+    // Paksa mpv menggambar ulang ke surface yang baru di-attach tanpa mengubah
+    // posisi/pause: reinit vo (null -> gpu) karena konteks EGL surface lama mati,
+    // lalu seek relatif 0 exact agar frame saat ini di-present (penting saat pause).
+    // Seek exact 0 tidak menggeser posisi; saat EOF dilewati agar tidak memicu
+    // eof/next, reinit vo saja yang menggambar frame terakhir.
+    private fun forceRedraw() {
+        val m = mpv ?: return
+        if (loadedPath == null || loadedPath != paths.getOrNull(index)) return
+        m.setPropertyString("vo", "null")
+        m.setPropertyString("vo", "gpu")
+        val eof = m.getPropertyBoolean("eof-reached") ?: false
+        if (!eof && pendingRestorePos == null) m.command(arrayOf("seek", "0", "relative+exact"))
     }
     private fun hwdec() = when (decoderMode ?: prefs.defaultDecoder) { "hw" -> "mediacodec"; "sw" -> "no"; else -> "mediacodec-copy" }
     // content:// tidak punya path file: buka fd dan kasih mpv fd://N.
