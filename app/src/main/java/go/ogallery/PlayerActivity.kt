@@ -41,6 +41,8 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     private var fontPath: String? = null
     private var muted = false
     private var slideshow: Runnable? = null
+    private var holdRunnable: Runnable? = null
+    private var singleTapRunnable: Runnable? = null
     private val handler = Handler(Looper.getMainLooper())
     private val progress = object : Runnable {
         override fun run() {
@@ -72,7 +74,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         b.btnMenu.setOnClickListener { showMenu(it) }
         bottomScrimBg = b.bottomBar.background; applyGradientVisibility(); setupGestures()
         b.seek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) { if (fromUser) b.time.text = fmt(progress.toLong()) }; override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}; override fun onStopTrackingTouch(sb: android.widget.SeekBar?) { mpv?.setPropertyDouble("time-pos", (sb?.progress ?: 0) / 1000.0) } })
-        initMpv(); handler.post(progress)
+        initMpv(); handler.removeCallbacks(progress); handler.post(progress)
     }
     private fun initMpv() {
         mpv = MPVLib.create(this)
@@ -110,6 +112,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         b.btnPlay.setImageResource(if (paused) R.drawable.ic_pause else R.drawable.ic_play)
     }
     private fun move(d: Int) {
+        if (paths.isEmpty()) return
         if (repeatMode == 3 && paths.size > 1) {
             if (shuffleQueue.isEmpty()) shuffleQueue.addAll(paths.indices.filter { it != index }.shuffled())
             index = shuffleQueue.removeAt(0); loadCurrent(); return
@@ -211,23 +214,27 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         return y in safeTop..(viewHeight - safeBottom)
     }
     private fun setupGestures() {
-        var downX = 0f; var downY = 0f; var downTime = 0L; var lastTap = 0L; var holding = false
+        var downX = 0f; var downY = 0f; var downTime = 0L; var lastTap = 0L; var holding = false; var curBrightness = 0.5f
         val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         b.gestureView.setOnTouchListener { v, e ->
             when (e.action) {
                 MotionEvent.ACTION_DOWN -> { if (!isInVerticalSafeZone(e.y, v.height)) return@setOnTouchListener false; downX = e.x; downY = e.y; downTime = System.currentTimeMillis()
+                    singleTapRunnable?.let { handler.removeCallbacks(it) }
+                    curBrightness = window.attributes.screenBrightness.takeIf { it >= 0f }
+                        ?: (try { android.provider.Settings.System.getInt(contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f } catch (_: Exception) { 0.5f }).coerceIn(0.01f, 1f)
                     if (prefs.holdSpeed && (e.x < v.width * 0.25f || e.x > v.width * 0.75f)) {
-                        handler.postDelayed({ holding = true; mpv?.setPropertyDouble("speed", 2.0); toast("2x") }, 400)
+                        val r = Runnable { holding = true; mpv?.setPropertyDouble("speed", 2.0); toast("2x") }
+                        holdRunnable = r; handler.postDelayed(r, 400)
                     }; true }
                 MotionEvent.ACTION_MOVE -> {
                     val dy = downY - e.y
-                    if (prefs.swipeVolumeBrightness && kotlin.math.abs(dy) > 80) {
+                    if (prefs.swipeVolumeBrightness && kotlin.math.abs(dy) > 32 * resources.displayMetrics.density) {
                         if (e.x > v.width / 2) { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, if (dy > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, 0); toast("Volume " + (audio.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)) + "%") }
-                        else { val lp = window.attributes; lp.screenBrightness = (lp.screenBrightness + if (dy > 0) 0.05f else -0.05f).coerceIn(0.01f, 1f); window.attributes = lp; toast("Brightness " + (lp.screenBrightness * 100).toInt() + "%") }
+                        else { curBrightness = (curBrightness + if (dy > 0) 0.05f else -0.05f).coerceIn(0.01f, 1f); val lp = window.attributes; lp.screenBrightness = curBrightness; window.attributes = lp; toast("Brightness " + (curBrightness * 100).toInt() + "%") }
                         downY = e.y
                     }; true }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    handler.removeCallbacksAndMessages(null); handler.post(progress)
+                    holdRunnable?.let { handler.removeCallbacks(it) }; holdRunnable = null
                     if (holding) { holding = false; mpv?.setPropertyDouble("speed", speed.toDouble()); toast("${speed}x"); return@setOnTouchListener true }
                     val now = System.currentTimeMillis(); val quick = now - downTime < 300
                     if (quick && prefs.tapSide && e.x < v.width * 0.10f) move(-1)
@@ -237,7 +244,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
                         else if (e.x in v.width * 0.75f..v.width * 0.90f) { mpv?.command(arrayOf("seek", prefs.tapSeconds.toString(), "relative")); toast("+${prefs.tapSeconds}s") }
                         else toggleBars()
                         lastTap = 0
-                    } else if (quick) { lastTap = now; handler.postDelayed({ if (lastTap == now) toggleBars() }, 360) }
+                    } else if (quick) { lastTap = now; val r = Runnable { if (lastTap == now) toggleBars() }; singleTapRunnable = r; handler.postDelayed(r, 360) }
                     true }
                 else -> true
             }
@@ -280,7 +287,8 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             val pos = mpv?.getPropertyDouble("time-pos") ?: 0.0
             val paused = mpv?.getPropertyBoolean("pause") ?: false
             mpv?.setPropertyString("hwdec", hwdec())
-            mpv?.command(arrayOf("loadfile", paths[index], "replace"))
+            val curPath = paths.getOrNull(index) ?: run { d.dismiss(); return@setSingleChoiceItems }
+            mpv?.command(arrayOf("loadfile", curPath, "replace"))
             handler.postDelayed({
                 mpv?.setPropertyDouble("time-pos", pos); mpv?.setPropertyBoolean("pause", paused)
                 toast("Decoder: ${decoderLabel()} (aktif: ${mpv?.getPropertyString("hwdec-current") ?: hwdec()})")
@@ -300,7 +308,8 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         }.show().also { it.setOnDismissListener { window.decorView.post { applyImmersive() } } }
     }
     private fun rename() {
-        val file = File(paths[index]); val input = EditText(this).apply { setText(file.nameWithoutExtension) }
+        val curPath = paths.getOrNull(index) ?: return
+        val file = File(curPath); val input = EditText(this).apply { setText(file.nameWithoutExtension) }
         MaterialAlertDialogBuilder(this).setTitle("Rename").setView(input).setPositiveButton("OK") { _, _ ->
             val dest = File(file.parent, input.text.toString() + "." + file.extension)
             if (file.renameTo(dest)) { paths = paths.toMutableList().also { it[index] = dest.absolutePath }; b.title.text = dest.name; toast("Renamed") } else toast("Rename failed")
@@ -445,7 +454,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         try { nm.notify(42,n) } catch (_: Exception) {}
     }
     override fun onPause() { super.onPause(); if (!prefs.backgroundPlay) mpv?.setPropertyBoolean("pause", true) }
-    override fun onDestroy() { handler.removeCallbacks(sleepRunnable); handler.removeCallbacks(sleepTick); getSystemService(android.app.NotificationManager::class.java).cancel(42); slideshow?.let{handler.removeCallbacks(it)}; handler.removeCallbacks(progress); mpv?.removeObserver(this); mpv?.destroy(); mpv=null; super.onDestroy() }
+    override fun onDestroy() { handler.removeCallbacksAndMessages(null); getSystemService(android.app.NotificationManager::class.java).cancel(42); mpv?.removeObserver(this); mpv?.detachSurface(); mpv?.destroy(); mpv=null; super.onDestroy() }
     override fun eventProperty(name: String) {}
     override fun eventProperty(name: String, value: Long) {}
     override fun eventProperty(name: String, value: Double) {}
@@ -466,7 +475,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             } else { b.subCustom.visibility = View.VISIBLE; b.subCustom.text = value; b.subCustom.invalidate() }
         }
     }
-    override fun event(eventId: Int) { runOnUiThread { if (mpv?.getPropertyBoolean("eof-reached") == true) { if (sleepEndOfVideo) sleepRunnable.run() else when(repeatMode){2,3->move(1)} } } }
+    override fun event(eventId: Int) { /* EOF ditangani sekali lewat observer eof-reached + eofGuard */ }
     private fun toast(msg: String) {
         handler.removeCallbacks(hideToastRunnable); b.seekToast.animate().cancel(); b.seekToast.text = msg
         if (b.seekToast.visibility != View.VISIBLE) { b.seekToast.alpha = 0f; b.seekToast.visibility = View.VISIBLE; b.seekToast.animate().alpha(1f).setDuration(100L).start() }

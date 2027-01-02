@@ -23,23 +23,52 @@ class SettingsActivity : AppCompatActivity() {
         row("Theme", arrayOf("System","Light","Dark")[prefs.theme]) { tv -> pick("Theme", arrayOf("System","Light","Dark"), prefs.theme, tv, "Theme") { prefs.theme = it; androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(when(it){1->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO;2->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES;else->androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM}); arrayOf("System","Light","Dark")[it] } }
         row("Home screen", if (prefs.homeAll) "All media" else "Folders") { tv -> pick("Home screen", arrayOf("Folders","All media"), if (prefs.homeAll) 1 else 0, tv, "Home screen") { prefs.homeAll = it == 1; if (it == 1) "All media" else "Folders" } }
         row("View type", if (prefs.viewList) "List" else "Columns") { tv -> pick("View type", arrayOf("List","Columns"), if (prefs.viewList) 0 else 1, tv, "View type") { prefs.viewList = it == 0; arrayOf("List","Columns")[it] } }
-        row("Sort", arrayOf("Date","Name","Size","Duration")[prefs.sort]) { tv ->
+        row("Sort", arrayOf("Date","Name","Size","Duration")[prefs.sort.coerceIn(0,3)]) { tv ->
             val names = arrayOf("Date","Name","Size","Duration")
-            var selectedSort = prefs.sort
-            val radioButtons = mutableListOf<android.widget.RadioButton>()
-            fun updateSortRows() { radioButtons.forEachIndexed { idx, rb -> rb.isChecked = (idx == selectedSort) } }
             val pairs = arrayOf(arrayOf("Newest","Oldest"), arrayOf("A to Z","Z to A"), arrayOf("Largest","Smallest"), arrayOf("Longest","Shortest"))
-            val custom = prefs.folderSorts.isNotEmpty()
+            var selectedSort = prefs.sort.coerceIn(0,3)
+            var selectedAsc = prefs.sortAsc
+            var custom = prefs.folderSorts.isNotEmpty()
+            val radioButtons = mutableListOf<android.widget.RadioButton>()
+            val pillButtons = mutableListOf<com.google.android.material.button.MaterialButton>()
+            fun updateSortRows() {
+                radioButtons.forEachIndexed { idx, rb -> rb.isChecked = !custom && idx == selectedSort }
+                pillButtons.forEachIndexed { idx, pill ->
+                    val active = !custom && idx == selectedSort
+                    pill.text = pairs[idx][if (selectedAsc) 1 else 0]
+                    pill.isEnabled = active
+                    pill.alpha = if (active) 1f else 0.55f
+                    pill.setTextColor(if (active) android.graphics.Color.WHITE else android.graphics.Color.parseColor("#333333"))
+                    pill.backgroundTintList = android.content.res.ColorStateList.valueOf(
+                        android.graphics.Color.parseColor(if (active) "#2196F3" else "#E0E2E8"))
+                }
+            }
             val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48,16,48,0) }
-            val group = android.widget.RadioGroup(this)
+            val group = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             names.forEachIndexed { i, name ->
                 val rowLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(0,8,0,8) }
-                rowLayout.addView(android.widget.RadioButton(this).apply { id = android.view.View.generateViewId(); text = name; isChecked = !custom && prefs.sort == i; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                    setOnClickListener { prefs.sort = i; prefs.folderSorts = ""; prefs.folderOrder = ""; tv.text = "Sort\n" + name } })
-                rowLayout.addView(com.google.android.material.button.MaterialButton(this).apply { text = if (prefs.sortAsc) pairs[i][1] else pairs[i][0]; maxLines = 1; alpha = 1f; isEnabled = true; isClickable = true; ellipsize = null; setTextColor(android.graphics.Color.WHITE); backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor(if (i == selectedSort) "#2196F3" else "#E0E2E8")); setPadding(14,6,14,6); layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                    setOnClickListener { prefs.sortAsc = !prefs.sortAsc; text = if (prefs.sortAsc) pairs[i][1] else pairs[i][0] } })
+                val radio = android.widget.RadioButton(this).apply {
+                    id = android.view.View.generateViewId(); text = name
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    setOnClickListener {
+                        selectedSort = i; custom = false
+                        prefs.sort = i; prefs.sortAsc = selectedAsc; prefs.folderSorts = ""; prefs.folderOrder = ""
+                        tv.text = "Sort\n" + name; updateSortRows()
+                    }
+                }
+                radioButtons.add(radio); rowLayout.addView(radio)
+                val pill = com.google.android.material.button.MaterialButton(this).apply {
+                    maxLines = 1; ellipsize = null; setPadding(14,6,14,6)
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                    setOnClickListener {
+                        if (custom || i != selectedSort) return@setOnClickListener
+                        selectedAsc = !selectedAsc; prefs.sortAsc = selectedAsc; updateSortRows()
+                    }
+                }
+                pillButtons.add(pill); rowLayout.addView(pill)
                 group.addView(rowLayout)
             }
+            updateSortRows()
             layout.addView(group)
             com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle(if (custom) "Sort    Custom" else "Sort").setView(layout).show()
         }

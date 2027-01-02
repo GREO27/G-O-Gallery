@@ -154,7 +154,7 @@ class MainActivity : AppCompatActivity() {
         }
         pool.execute {
             val videos = queryVideos()
-            val grouped = sortFolders(videos.groupBy { it.folder }.map { (path, v) -> Folder(File(path).name, path, sortVideos(v, folderSort(path))) })
+            val grouped = sortFolders(videos.groupBy { it.folder }.map { (path, v) -> Folder(File(path).name, path, sortVideos(v, folderSort(path), folderSortAsc(path))) })
             prefs.cache = videos.joinToString("\n") { it.folder + "|" + it.path }
             runOnUiThread {
                 b.refreshBar.visibility = View.GONE
@@ -182,25 +182,31 @@ class MainActivity : AppCompatActivity() {
         return list
     }
 
-    private fun folderSort(path: String?): Int {
-        if (path == null) return prefs.sort
-        return prefs.folderSorts.lines().firstOrNull { it.substringBeforeLast("\t") == path }
-            ?.substringAfterLast("\t")?.toIntOrNull() ?: prefs.sort
+    // folderSorts: satu baris per folder "path\tmode\tasc" (asc 0/1).
+    // Format lama "path\tmode" tetap terbaca, arahnya ikut global.
+    private fun folderSortParts(path: String?): List<String>? {
+        if (path == null) return null
+        return prefs.folderSorts.lines().firstOrNull { it.substringBefore("\t") == path }
+            ?.split("\t")?.drop(1)
     }
-    private fun setFolderSort(path: String, mode: Int) {
+    private fun folderSort(path: String?): Int =
+        folderSortParts(path)?.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 3) ?: prefs.sort
+    private fun folderSortAsc(path: String?): Boolean =
+        folderSortParts(path)?.getOrNull(1)?.let { it == "1" } ?: prefs.sortAsc
+    private fun setFolderSort(path: String, mode: Int, asc: Boolean) {
         val map = prefs.folderSorts.lines().filter { it.contains("\t") }
-            .associate { it.substringBeforeLast("\t") to it.substringAfterLast("\t") }.toMutableMap()
-        map[path] = mode.toString()
+            .associate { it.substringBefore("\t") to it.substringAfter("\t") }.toMutableMap()
+        map[path] = mode.toString() + "\t" + if (asc) "1" else "0"
         prefs.folderSorts = map.entries.joinToString("\n") { it.key + "\t" + it.value }
     }
-    private fun sortVideos(v: List<Video>, mode: Int = prefs.sort): List<Video> {
+    private fun sortVideos(v: List<Video>, mode: Int = prefs.sort, asc: Boolean = prefs.sortAsc): List<Video> {
         val sorted = when (mode) {
             1 -> v.sortedBy { it.name.lowercase() }
             2 -> v.sortedByDescending { it.size }
             3 -> v.sortedByDescending { it.duration }
             else -> v.sortedByDescending { it.date }
         }
-        return if (prefs.sortAsc) sorted.reversed() else sorted
+        return if (asc) sorted.reversed() else sorted
     }
 
     private fun sortFolders(f: List<Folder>): List<Folder> {
@@ -235,7 +241,7 @@ class MainActivity : AppCompatActivity() {
         b.grid.layoutManager = if (prefs.viewList) androidx.recyclerview.widget.LinearLayoutManager(this) else GridLayoutManager(this, prefs.columns)
         b.title.text = title
         b.title.visibility = View.VISIBLE
-        b.grid.adapter = VideoAdapter(sortVideos(videos, folderSort(current?.path)))
+        b.grid.adapter = VideoAdapter(sortVideos(videos, folderSort(current?.path), folderSortAsc(current?.path)))
     }
 
     private fun play(videos: List<Video>, index: Int) {
@@ -258,22 +264,64 @@ class MainActivity : AppCompatActivity() {
             when (title) {
                 "Sort by" -> {
                     val items = arrayOf("Date", "Name", "Size", "Duration")
-                    var selectedSort = folderSort(current?.path)
-                    val radioButtons = mutableListOf<android.widget.RadioButton>()
-                    fun updateSortRows() { radioButtons.forEachIndexed { idx, rb -> rb.isChecked = (idx == selectedSort) } }
                     val pairs = arrayOf(arrayOf("Newest","Oldest"), arrayOf("A to Z","Z to A"), arrayOf("Largest","Smallest"), arrayOf("Longest","Shortest"))
                     var onlyThis = current != null
+                    var selectedSort = folderSort(current?.path)
+                    var selectedAsc = folderSortAsc(current?.path)
+                    val radioButtons = mutableListOf<android.widget.RadioButton>()
+                    val pillButtons = mutableListOf<com.google.android.material.button.MaterialButton>()
+                    fun refreshList() {
+                        if (allMode) showVideos(folders.flatMap { it.videos }, "All videos")
+                        else if (current != null) showVideos(current!!.videos, current!!.name)
+                        else showFolders()
+                    }
+                    fun persistSort() {
+                        if (onlyThis && current != null) setFolderSort(current!!.path, selectedSort, selectedAsc)
+                        else { prefs.sort = selectedSort; prefs.sortAsc = selectedAsc; prefs.folderSorts = ""; prefs.folderOrder = "" }
+                    }
+                    fun updateSortRows() {
+                        radioButtons.forEachIndexed { idx, rb -> rb.isChecked = (idx == selectedSort) }
+                        pillButtons.forEachIndexed { idx, pill ->
+                            val active = idx == selectedSort
+                            pill.text = pairs[idx][if (selectedAsc) 1 else 0]
+                            pill.isEnabled = active
+                            pill.alpha = if (active) 1f else 0.55f
+                            pill.setTextColor(if (active) android.graphics.Color.WHITE else android.graphics.Color.parseColor("#333333"))
+                            pill.backgroundTintList = android.content.res.ColorStateList.valueOf(
+                                android.graphics.Color.parseColor(if (active) "#2196F3" else "#E0E2E8"))
+                        }
+                    }
                     val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 16, 48, 0) }
-                    val group = android.widget.RadioGroup(this)
+                    val group = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                     items.forEachIndexed { i, name ->
                         val rowLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(0,8,0,8) }
-                        rowLayout.addView(android.widget.RadioButton(this).apply { id = android.view.View.generateViewId(); text = name; isChecked = folderSort(current?.path) == i; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                            setOnClickListener { if (onlyThis && current != null) setFolderSort(current!!.path, i) else { prefs.sort = i; prefs.folderSorts = ""; prefs.folderOrder = "" }; if (allMode) showVideos(folders.flatMap { it.videos }, "All videos") else if (current != null) showVideos(current!!.videos, current!!.name) else showFolders() } })
-                        rowLayout.addView(com.google.android.material.button.MaterialButton(this).apply { text = if (prefs.sortAsc) pairs[i][1] else pairs[i][0]; layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT); maxLines = 1; alpha = 1f; isEnabled = true; isClickable = true; ellipsize = null; setTextColor(android.graphics.Color.WHITE); backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor(if (i == selectedSort) "#2196F3" else "#E0E2E8")); setPadding(14,6,14,6)
-                            setOnClickListener { prefs.sortAsc = !prefs.sortAsc; text = if (prefs.sortAsc) pairs[i][1] else pairs[i][0]; if (allMode) showVideos(folders.flatMap { it.videos }, "All videos") else if (current != null) showVideos(current!!.videos, current!!.name) else showFolders() } })
+                        val radio = android.widget.RadioButton(this).apply {
+                            id = android.view.View.generateViewId(); text = name
+                            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                            setOnClickListener { selectedSort = i; persistSort(); updateSortRows(); refreshList() }
+                        }
+                        radioButtons.add(radio); rowLayout.addView(radio)
+                        val pill = com.google.android.material.button.MaterialButton(this).apply {
+                            maxLines = 1; ellipsize = null; setPadding(14,6,14,6)
+                            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                            setOnClickListener {
+                                if (i != selectedSort) return@setOnClickListener
+                                selectedAsc = !selectedAsc; persistSort(); updateSortRows(); refreshList()
+                            }
+                        }
+                        pillButtons.add(pill); rowLayout.addView(pill)
                         group.addView(rowLayout)
                     }
-                    layout.addView(LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.END; addView(Switch(this@MainActivity).apply { text = "Only this folder"; isChecked = onlyThis; isEnabled = current != null; setOnCheckedChangeListener { _, c -> onlyThis = c } }) })
+                    updateSortRows()
+                    layout.addView(LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.END; addView(Switch(this@MainActivity).apply {
+                        text = "Only this folder"; isChecked = onlyThis; isEnabled = current != null
+                        setOnCheckedChangeListener { _, c ->
+                            onlyThis = c
+                            selectedSort = if (c) folderSort(current?.path) else prefs.sort
+                            selectedAsc = if (c) folderSortAsc(current?.path) else prefs.sortAsc
+                            updateSortRows()
+                        }
+                    }) })
                     layout.addView(group)
                     com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Sort by").setView(layout).show()
                 }
@@ -302,7 +350,7 @@ class MainActivity : AppCompatActivity() {
                     prefs.hiddenThumbFolders = set.joinToString("\n")
                 }
                 "Refresh" -> load()
-                "Settings" -> { settingsSnapshot = "${prefs.theme}|${prefs.homeAll}|${prefs.viewList}|${prefs.sort}"; startActivity(android.content.Intent(this, SettingsActivity::class.java)) }
+                "Settings" -> { settingsSnapshot = "${prefs.theme}|${prefs.homeAll}|${prefs.viewList}|${prefs.sort}|${prefs.sortAsc}|${prefs.folderSorts}"; startActivity(android.content.Intent(this, SettingsActivity::class.java)) }
             }
     }
 
@@ -417,7 +465,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    override fun onResume() { super.onResume(); val snap = settingsSnapshot; if (snap != null) { val now = "${prefs.theme}|${prefs.homeAll}|${prefs.viewList}|${prefs.sort}"; if (now != snap) load(); settingsSnapshot = null } }
+    override fun onResume() { super.onResume(); val snap = settingsSnapshot; if (snap != null) { val now = "${prefs.theme}|${prefs.homeAll}|${prefs.viewList}|${prefs.sort}|${prefs.sortAsc}|${prefs.folderSorts}"; if (now != snap) load(); settingsSnapshot = null } }
     inner class FolderAdapter(val items: MutableList<Folder>) : RecyclerView.Adapter<FolderAdapter.H>() {
         inner class H(val bind: ItemFolderBinding) : RecyclerView.ViewHolder(bind.root)
         override fun onCreateViewHolder(p: ViewGroup, t: Int): H {
