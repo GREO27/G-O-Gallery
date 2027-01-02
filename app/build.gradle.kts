@@ -10,7 +10,24 @@ android {
         versionName = "1.7.2"
         ndk { abiFilters += "arm64-v8a" }
     }
-    buildTypes { release { isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt")) } }
+    // Signing release dari environment (GitHub Secrets di CI). Tanpa env ini
+    // build tetap jalan tapi APK-nya unsigned. Keystore tidak pernah di-commit.
+    signingConfigs {
+        val keystorePath = System.getenv("KEYSTORE_PATH")
+        if (!keystorePath.isNullOrBlank()) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes { release {
+        isMinifyEnabled = true; isShrinkResources = true
+        proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        signingConfigs.findByName("release")?.let { signingConfig = it }
+    } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildFeatures { viewBinding = true }
     packaging { jniLibs { useLegacyPackaging = true } }
