@@ -24,8 +24,6 @@ class SettingsActivity : AppCompatActivity() {
         row("Home screen", if (prefs.homeAll) "All media" else "Folders") { tv -> pick("Home screen", arrayOf("Folders","All media"), if (prefs.homeAll) 1 else 0, tv, "Home screen") { prefs.homeAll = it == 1; if (it == 1) "All media" else "Folders" } }
         row("View type", if (prefs.viewList) "List" else "Columns") { tv -> pick("View type", arrayOf("List","Columns"), if (prefs.viewList) 0 else 1, tv, "View type") { prefs.viewList = it == 0; arrayOf("List","Columns")[it] } }
         row("Sort", arrayOf("Date","Name","Size","Duration")[prefs.sort.coerceIn(0,3)]) { tv ->
-            val names = arrayOf("Date","Name","Size","Duration")
-            val pairs = arrayOf(arrayOf("Newest","Oldest"), arrayOf("A to Z","Z to A"), arrayOf("Largest","Smallest"), arrayOf("Longest","Shortest"))
             var selectedSort = prefs.sort.coerceIn(0,3)
             var selectedAsc = prefs.sortAsc
             var custom = prefs.folderSorts.isNotEmpty()
@@ -34,43 +32,29 @@ class SettingsActivity : AppCompatActivity() {
             fun updateSortRows() {
                 radioButtons.forEachIndexed { idx, rb -> rb.isChecked = !custom && idx == selectedSort }
                 pillButtons.forEachIndexed { idx, pill ->
-                    val active = !custom && idx == selectedSort
-                    pill.text = pairs[idx][if (selectedAsc) 1 else 0]
-                    pill.isEnabled = active
-                    pill.alpha = if (active) 1f else 0.55f
-                    pill.setTextColor(if (active) android.graphics.Color.WHITE else android.graphics.Color.parseColor("#333333"))
-                    pill.backgroundTintList = android.content.res.ColorStateList.valueOf(
-                        android.graphics.Color.parseColor(if (active) "#2196F3" else "#E0E2E8"))
+                    SortUi.stylePill(pill, !custom && idx == selectedSort, SortUi.pairs[idx][if (selectedAsc) 1 else 0])
                 }
             }
-            val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48,16,48,0) }
-            val group = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            names.forEachIndexed { i, name ->
-                val rowLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(0,8,0,8) }
-                val radio = android.widget.RadioButton(this).apply {
-                    id = android.view.View.generateViewId(); text = name
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                    setOnClickListener {
-                        selectedSort = i; custom = false
-                        prefs.sort = i; prefs.sortAsc = selectedAsc; prefs.folderSorts = ""; prefs.folderOrder = ""
-                        tv.text = "Sort\n" + name; updateSortRows()
-                    }
-                }
-                radioButtons.add(radio); rowLayout.addView(radio)
-                val pill = com.google.android.material.button.MaterialButton(this).apply {
-                    maxLines = 1; ellipsize = null; setPadding(14,6,14,6)
-                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            val layout = SortUi.body(this)
+            SortUi.names.forEachIndexed { i, name ->
+                val pill = SortUi.pill(this).apply {
                     setOnClickListener {
                         if (custom || i != selectedSort) return@setOnClickListener
                         selectedAsc = !selectedAsc; prefs.sortAsc = selectedAsc; updateSortRows()
                     }
                 }
-                pillButtons.add(pill); rowLayout.addView(pill)
-                group.addView(rowLayout)
+                pillButtons.add(pill)
+                val (rowLayout, radio) = SortUi.row(this, name, pill) {
+                    selectedSort = i; custom = false
+                    prefs.sort = i; prefs.sortAsc = selectedAsc; prefs.folderSorts = ""; prefs.folderOrder = ""
+                    tv.text = "Sort\n" + name; updateSortRows()
+                }
+                radioButtons.add(radio); layout.addView(rowLayout)
             }
             updateSortRows()
-            layout.addView(group)
-            com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle(if (custom) "Sort    Custom" else "Sort").setView(layout).show()
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setCustomTitle(SortUi.titleRow(this, "Sort", if (custom) SortUi.badge(this, "Custom") else null))
+                .setView(layout).show()
         }
         row("Decoder bawaan", when(prefs.defaultDecoder){"hw"->"HW Direct";"sw"->"SW";else->"HW Copy"}) { tv -> pick("Decoder bawaan", arrayOf("HW Direct","HW Copy","SW"), listOf("hw","hw_plus","sw").indexOf(prefs.defaultDecoder), tv, "Decoder bawaan") { prefs.defaultDecoder = listOf("hw","hw_plus","sw")[it]; arrayOf("HW Direct","HW Copy","SW")[it] } }
         row("Double tap seek", "${prefs.tapSeconds} seconds") { tv -> pick("Double tap seek", arrayOf("5","10","15","30","60"), listOf(5,10,15,30,60).indexOf(prefs.tapSeconds).coerceAtLeast(0), tv, "Double tap seek") { prefs.tapSeconds = listOf(5,10,15,30,60)[it]; "${prefs.tapSeconds} seconds" } }

@@ -338,28 +338,48 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         return y in safeTop..(viewHeight - safeBottom)
     }
     private fun setupGestures() {
-        var downX = 0f; var downY = 0f; var downTime = 0L; var lastTap = 0L; var holding = false; var curBrightness = 0.5f
+        var downX = 0f; var downY = 0f; var startX = 0f; var startY = 0f
+        var downTime = 0L; var lastTap = 0L; var holding = false; var curBrightness = 0.5f
+        // Disambiguasi per sentuhan: swipe dan hold-2x saling eksklusif.
+        // Gerak melewati threshold sebelum hold terpicu -> hold batal, swipe jalan.
+        // Hold terpicu duluan (jari diam) -> swipe mati untuk sentuhan ini.
+        var swiping = false; var moved = false
         val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         b.gestureView.setOnTouchListener { v, e ->
+            val threshold = 32 * resources.displayMetrics.density
             when (e.action) {
-                MotionEvent.ACTION_DOWN -> { if (!isInVerticalSafeZone(e.y, v.height)) return@setOnTouchListener false; downX = e.x; downY = e.y; downTime = System.currentTimeMillis()
+                MotionEvent.ACTION_DOWN -> { if (!isInVerticalSafeZone(e.y, v.height)) return@setOnTouchListener false
+                    downX = e.x; downY = e.y; startX = e.x; startY = e.y; downTime = System.currentTimeMillis()
+                    swiping = false; moved = false; holding = false
                     singleTapRunnable?.let { handler.removeCallbacks(it) }
                     curBrightness = window.attributes.screenBrightness.takeIf { it >= 0f }
                         ?: (try { android.provider.Settings.System.getInt(contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f } catch (_: Exception) { 0.5f }).coerceIn(0.01f, 1f)
                     if (prefs.holdSpeed && (e.x < v.width * 0.25f || e.x > v.width * 0.75f)) {
-                        val r = Runnable { holding = true; mpv?.setPropertyDouble("speed", 2.0); toast("2x") }
+                        val r = Runnable { if (!swiping && !moved) { holding = true; mpv?.setPropertyDouble("speed", 2.0); toast("2x") } }
                         holdRunnable = r; handler.postDelayed(r, 400)
                     }; true }
                 MotionEvent.ACTION_MOVE -> {
-                    val dy = downY - e.y
-                    if (prefs.swipeVolumeBrightness && kotlin.math.abs(dy) > 32 * resources.displayMetrics.density) {
-                        if (e.x > v.width / 2) { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, if (dy > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, 0); toast("Volume " + (audio.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)) + "%") }
-                        else { curBrightness = (curBrightness + if (dy > 0) 0.05f else -0.05f).coerceIn(0.01f, 1f); val lp = window.attributes; lp.screenBrightness = curBrightness; window.attributes = lp; toast("Brightness " + (curBrightness * 100).toInt() + "%") }
-                        downY = e.y
+                    val totalDy = startY - e.y; val totalDx = e.x - startX
+                    if (!holding && !swiping && (kotlin.math.abs(totalDy) > threshold || kotlin.math.abs(totalDx) > threshold)) {
+                        // Gerakan nyata: hold-2x batal untuk sentuhan ini.
+                        moved = true
+                        holdRunnable?.let { handler.removeCallbacks(it) }; holdRunnable = null
+                        if (prefs.swipeVolumeBrightness && kotlin.math.abs(totalDy) >= kotlin.math.abs(totalDx)) {
+                            swiping = true; downY = e.y
+                        }
+                    }
+                    if (swiping) {
+                        val dy = downY - e.y
+                        if (kotlin.math.abs(dy) > threshold) {
+                            if (startX > v.width / 2) { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, if (dy > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, 0); toast("Volume " + (audio.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)) + "%") }
+                            else { curBrightness = (curBrightness + if (dy > 0) 0.05f else -0.05f).coerceIn(0.01f, 1f); val lp = window.attributes; lp.screenBrightness = curBrightness; window.attributes = lp; toast("Brightness " + (curBrightness * 100).toInt() + "%") }
+                            downY = e.y
+                        }
                     }; true }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     holdRunnable?.let { handler.removeCallbacks(it) }; holdRunnable = null
                     if (holding) { holding = false; mpv?.setPropertyDouble("speed", speed.toDouble()); toast("${speed}x"); return@setOnTouchListener true }
+                    if (swiping || moved) { swiping = false; moved = false; return@setOnTouchListener true }
                     val now = System.currentTimeMillis(); val quick = now - downTime < 300
                     if (quick && prefs.tapSide && e.x < v.width * 0.10f) move(-1)
                     else if (quick && prefs.tapSide && e.x > v.width * 0.90f) move(1)

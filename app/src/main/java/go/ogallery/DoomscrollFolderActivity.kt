@@ -56,12 +56,37 @@ class DoomscrollFolderActivity : AppCompatActivity() {
         b.grid.layoutManager = if (prefs.viewList) LinearLayoutManager(this) else GridLayoutManager(this, prefs.columns)
         b.btnMenu.setOnClickListener { anchor ->
             M3Menu.show(this, anchor, listOf("Sort by" to {
-                val items = arrayOf("Date", "Name", "Size", "Duration")
-                com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Sort by")
-                    .setSingleChoiceItems(items, prefs.sort) { d, i ->
-                        prefs.sort = i; prefs.folderSorts = ""; prefs.folderOrder = ""
-                        d.dismiss(); showFolders(folders)
-                    }.show()
+                var selectedSort = prefs.sort.coerceIn(0, 3)
+                var selectedAsc = prefs.sortAsc
+                val radioButtons = mutableListOf<android.widget.RadioButton>()
+                val pillButtons = mutableListOf<com.google.android.material.button.MaterialButton>()
+                fun updateSortRows() {
+                    radioButtons.forEachIndexed { idx, rb -> rb.isChecked = idx == selectedSort }
+                    pillButtons.forEachIndexed { idx, pill ->
+                        SortUi.stylePill(pill, idx == selectedSort, SortUi.pairs[idx][if (selectedAsc) 1 else 0])
+                    }
+                }
+                val layout = SortUi.body(this)
+                SortUi.names.forEachIndexed { i, name ->
+                    val pill = SortUi.pill(this).apply {
+                        setOnClickListener {
+                            if (i != selectedSort) return@setOnClickListener
+                            selectedAsc = !selectedAsc; prefs.sortAsc = selectedAsc
+                            updateSortRows(); showFolders(folders)
+                        }
+                    }
+                    pillButtons.add(pill)
+                    val (rowLayout, radio) = SortUi.row(this, name, pill) {
+                        selectedSort = i
+                        prefs.sort = i; prefs.sortAsc = selectedAsc; prefs.folderSorts = ""; prefs.folderOrder = ""
+                        updateSortRows(); showFolders(folders)
+                    }
+                    radioButtons.add(radio); layout.addView(rowLayout)
+                }
+                updateSortRows()
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                    .setCustomTitle(SortUi.titleRow(this, "Sort by"))
+                    .setView(layout).show()
             }))
         }
         b.search.addTextChangedListener(object : android.text.TextWatcher {
@@ -119,12 +144,13 @@ class DoomscrollFolderActivity : AppCompatActivity() {
                 { it.name.lowercase() }
             )
         )
-        return when (prefs.sort) {
+        val sorted = when (prefs.sort) {
             1 -> f.sortedBy { it.name.lowercase() }
             2 -> f.sortedByDescending { folder -> folder.videos.sumOf { it.size } }
             3 -> f.sortedByDescending { folder -> folder.videos.sumOf { it.duration } }
             else -> f.sortedByDescending { folder -> folder.videos.maxOfOrNull { it.date } ?: 0 }
         }
+        return if (prefs.sortAsc) sorted.reversed() else sorted
     }
 
     private fun showFolders(list: List<Folder>) {

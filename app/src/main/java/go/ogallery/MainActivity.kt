@@ -365,8 +365,6 @@ class MainActivity : AppCompatActivity() {
     private fun onMenuTitle(title: String) {
             when (title) {
                 "Sort by" -> {
-                    val items = arrayOf("Date", "Name", "Size", "Duration")
-                    val pairs = arrayOf(arrayOf("Newest","Oldest"), arrayOf("A to Z","Z to A"), arrayOf("Largest","Smallest"), arrayOf("Longest","Shortest"))
                     var onlyThis = current != null
                     var selectedSort = folderSort(current?.path)
                     var selectedAsc = folderSortAsc(current?.path)
@@ -384,38 +382,26 @@ class MainActivity : AppCompatActivity() {
                     fun updateSortRows() {
                         radioButtons.forEachIndexed { idx, rb -> rb.isChecked = (idx == selectedSort) }
                         pillButtons.forEachIndexed { idx, pill ->
-                            val active = idx == selectedSort
-                            pill.text = pairs[idx][if (selectedAsc) 1 else 0]
-                            pill.isEnabled = active
-                            pill.alpha = if (active) 1f else 0.55f
-                            pill.setTextColor(if (active) android.graphics.Color.WHITE else android.graphics.Color.parseColor("#333333"))
-                            pill.backgroundTintList = android.content.res.ColorStateList.valueOf(
-                                android.graphics.Color.parseColor(if (active) "#2196F3" else "#E0E2E8"))
+                            SortUi.stylePill(pill, idx == selectedSort, SortUi.pairs[idx][if (selectedAsc) 1 else 0])
                         }
                     }
-                    val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 16, 48, 0) }
-                    val group = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-                    items.forEachIndexed { i, name ->
-                        val rowLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(0,8,0,8) }
-                        val radio = android.widget.RadioButton(this).apply {
-                            id = android.view.View.generateViewId(); text = name
-                            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                            setOnClickListener { selectedSort = i; persistSort(); updateSortRows(); refreshList() }
-                        }
-                        radioButtons.add(radio); rowLayout.addView(radio)
-                        val pill = com.google.android.material.button.MaterialButton(this).apply {
-                            maxLines = 1; ellipsize = null; setPadding(14,6,14,6)
-                            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                    val layout = SortUi.body(this)
+                    SortUi.names.forEachIndexed { i, name ->
+                        val pill = SortUi.pill(this).apply {
                             setOnClickListener {
                                 if (i != selectedSort) return@setOnClickListener
                                 selectedAsc = !selectedAsc; persistSort(); updateSortRows(); refreshList()
                             }
                         }
-                        pillButtons.add(pill); rowLayout.addView(pill)
-                        group.addView(rowLayout)
+                        pillButtons.add(pill)
+                        val (rowLayout, radio) = SortUi.row(this, name, pill) {
+                            selectedSort = i; persistSort(); updateSortRows(); refreshList()
+                        }
+                        radioButtons.add(radio); layout.addView(rowLayout)
                     }
                     updateSortRows()
-                    layout.addView(LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.END; addView(Switch(this@MainActivity).apply {
+                    // Toggle sejajar vertikal dengan judul (baris judul kustom).
+                    val toggle = Switch(this).apply {
                         text = "Only this folder"; isChecked = onlyThis; isEnabled = current != null
                         setOnCheckedChangeListener { _, c ->
                             onlyThis = c
@@ -423,9 +409,10 @@ class MainActivity : AppCompatActivity() {
                             selectedAsc = if (c) folderSortAsc(current?.path) else prefs.sortAsc
                             updateSortRows()
                         }
-                    }) })
-                    layout.addView(group)
-                    com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Sort by").setView(layout).show()
+                    }
+                    com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                        .setCustomTitle(SortUi.titleRow(this, "Sort by", toggle))
+                        .setView(layout).show()
                 }
                 "Change view type" -> {
                 val opts = arrayOf("List", "Columns")
