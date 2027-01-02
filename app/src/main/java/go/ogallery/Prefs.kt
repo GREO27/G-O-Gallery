@@ -32,7 +32,5 @@ class Prefs(c: Context) {
     var folderOrder: String get() = p.getString("folderOrder", "") ?: ""; set(v) = p.edit().putString("folderOrder", v).apply()
     var folderSorts: String get() = p.getString("folderSorts", "") ?: ""; set(v) = p.edit().putString("folderSorts", v).apply()
     var cache: String get() = p.getString("cache", "") ?: ""; set(v) = p.edit().putString("cache", v).apply()
-    var slideshowAnim: Int get() = p.getInt("slideshowAnim", 0).coerceIn(0, 2); set(v) = p.edit().putInt("slideshowAnim", v.coerceIn(0, 2)).apply()
     var defaultDecoder: String get() = p.getString("defaultDecoder", "hw") ?: "hw"; set(v) = p.edit().putString("defaultDecoder", v).apply()
-    var slideshowInterval: Int get() = p.getInt("slideshowInterval", 0).coerceIn(0, 4); set(v) = p.edit().putInt("slideshowInterval", v.coerceIn(0, 4)).apply()
 }

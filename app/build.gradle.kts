@@ -6,8 +6,8 @@ android {
         applicationId = "go.vidplayer"
         minSdk = 26
         targetSdk = 36
-        versionCode = 157
-        versionName = "1.7.8"
+        versionCode = 158
+        versionName = "1.7.9"
         ndk { abiFilters += "arm64-v8a" }
     }
     // Signing release dari environment (GitHub Secrets di CI). Tanpa env ini

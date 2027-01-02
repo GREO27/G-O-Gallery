@@ -481,7 +481,7 @@ class MainActivity : AppCompatActivity() {
         row("Home screen", if (prefs.homeAll) "All media" else "Folders") { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Home screen").setSingleChoiceItems(arrayOf("Folders","All media"), if (prefs.homeAll) 1 else 0) { d, j -> prefs.homeAll = j == 1; rowViews["Home screen"]?.text = "Home screen\n" + if (prefs.homeAll) "All media" else "Folders"; d.dismiss() }.show() }
         row("Sort", arrayOf("Date", "Name", "Size", "Duration")[prefs.sort]) { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Sort").setSingleChoiceItems(arrayOf("Date","Name","Size","Duration"), prefs.sort) { d, i -> prefs.sort = i; prefs.folderSorts = ""; prefs.folderOrder = ""; rowViews["Sort"]?.text = "Sort\n" + arrayOf("Date","Name","Size","Duration")[i]; d.dismiss() }.show() }
         divider()
-        row("Decoder bawaan", when(prefs.defaultDecoder){"hw"->"HW";"sw"->"SW";else->"HW+"}) { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Decoder bawaan").setSingleChoiceItems(arrayOf("HW","HW+","SW"), listOf("hw","hw_plus","sw").indexOf(prefs.defaultDecoder)) { d, j -> prefs.defaultDecoder = listOf("hw","hw_plus","sw")[j]; rowViews["Decoder bawaan"]?.text = "Decoder bawaan\n" + arrayOf("HW","HW+","SW")[j]; d.dismiss() }.show() }
+        row("Decoder bawaan", when(prefs.defaultDecoder){"hw"->"HW Direct";"sw"->"SW";else->"HW Copy"}) { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Decoder bawaan").setSingleChoiceItems(arrayOf("HW Direct","HW Copy","SW"), listOf("hw","hw_plus","sw").indexOf(prefs.defaultDecoder)) { d, j -> prefs.defaultDecoder = listOf("hw","hw_plus","sw")[j]; rowViews["Decoder bawaan"]?.text = "Decoder bawaan\n" + arrayOf("HW Direct","HW Copy","SW")[j]; d.dismiss() }.show() }
         row("Double tap seek", prefs.tapSeconds.toString() + " seconds") { com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Double tap seek").setSingleChoiceItems(arrayOf("5","10","15","30","60"), listOf(5,10,15,30,60).indexOf(prefs.tapSeconds).coerceAtLeast(0)) { d, j -> prefs.tapSeconds = listOf(5,10,15,30,60)[j]; rowViews["Double tap seek"]?.text = "Double tap seek\n" + prefs.tapSeconds + " seconds"; d.dismiss() }.show() }
         divider()
         sw("Immersive view", prefs.immersive) { prefs.immersive = it }
@@ -664,8 +664,11 @@ class MainActivity : AppCompatActivity() {
             var quality = ""
             val r = android.media.MediaMetadataRetriever()
             try { r.setDataSource(v.path)
+                val w = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
                 val h = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
-                quality = when { h >= 2000 -> "4K"; h >= 1000 -> "1080p"; h >= 700 -> "720p"; h >= 460 -> "480p"; h > 0 -> h.toString() + "p"; else -> "" }
+                // Sisi pendek: portrait 720x1280 terbaca 720p, bukan 1080p.
+                val s = if (w > 0 && h > 0) minOf(w, h) else maxOf(w, h)
+                quality = when { s >= 2000 -> "2160p"; s >= 1400 -> "1440p"; s >= 1000 -> "1080p"; s >= 700 -> "720p"; s >= 460 -> "480p"; s > 0 -> s.toString() + "p"; else -> "" }
             } catch (_: Exception) {} finally { try { r.release() } catch (_: Exception) {} }
             if (qualityCache.size > 500) qualityCache.clear()
             qualityCache[v.path] = quality

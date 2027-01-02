@@ -30,7 +30,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     private var sleepMenuItem: android.view.MenuItem? = null
     private val sleepTick = object : Runnable { override fun run() { sleepMenuItem?.title = sleepLabel(); if (sleepEndAtMs > 0 && SystemClock.elapsedRealtime() >= sleepEndAtMs) sleepRunnable.run() else handler.postDelayed(this, 1000) } }
     private var sleepEndOfVideo = false
-    private val sleepRunnable = Runnable { mpv?.setPropertyBoolean("pause", true); toast("Sleep timer finished"); sleepEndAtMs = 0L; sleepEndOfVideo = false; sleepMenuItem?.title = "Sleep timer" }
+    private val sleepRunnable = Runnable { sleepEndAtMs = 0L; sleepEndOfVideo = false; handler.removeCallbacks(sleepTick); toast("Sleep timer finished"); finishAffinity() }
     private var eofGuard = false
     private val shuffleQueue = mutableListOf<Int>()
     private var speed = 1f
@@ -59,7 +59,6 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     private var pendingRenamePath: String? = null
     private var pendingRenameName: String? = null
     private var pendingRenameIndex = -1
-    private var slideshow: Runnable? = null
     private var holdRunnable: Runnable? = null
     private var singleTapRunnable: Runnable? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -377,14 +376,14 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     
     private fun showRoundedMenu(anchor: View, items: List<Pair<String, () -> Unit>>, dark: Boolean = false) { M3Menu.show(this, anchor, items, dark) { window.decorView.post { applyImmersive() } } }
     private fun showMenu(anchor: View) {
-        val titles = listOf("Change orientation","Aspect ratio","Slideshow","Speed",sleepLabel(),"Decoder: ${decoderLabel()} (aktif: ${mpv?.getPropertyString("hwdec-current") ?: hwdec()})")
+        val titles = listOf("Change orientation","Aspect ratio: ${aspectLabel()}","Speed",sleepLabel(),"Decoder: ${decoderLabel()} (aktif: ${mpv?.getPropertyString("hwdec-current") ?: hwdec()})")
         showRoundedMenu(anchor, titles.map { title -> title to { onMenuTitle(title) } }, dark = true)
     }
     private fun onMenuTitle(title: String) {
             when (title.substringBefore(':')) {
-                "Rename" -> rename(); "Speed" -> speedPicker(); "Aspect ratio" -> aspectPicker()
+                "Rename" -> rename(); "Speed" -> speedPicker(); "Aspect ratio" -> cycleAspect()
                 "Change orientation" -> requestedOrientation = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                "Slideshow" -> slideshowDialog(); "Sleep timer" -> sleepTimerDialog(); "Decoder" -> decoderPicker()
+                "Sleep timer" -> sleepTimerDialog(); "Decoder" -> decoderPicker()
             }
     }
     private fun sleepLabel(): String {
@@ -398,13 +397,13 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         MaterialAlertDialogBuilder(this).setTitle("Sleep timer").setItems(labels) { _, i ->
             handler.removeCallbacks(sleepRunnable); handler.removeCallbacks(sleepTick); sleepEndOfVideo = i == 6
             sleepEndAtMs = when(i){0->0L;6->-1L;else->SystemClock.elapsedRealtime() + listOf(5,15,30,45,60)[i-1] * 60000L - 1000L}
-            if (i in 1..5) handler.postDelayed(sleepRunnable, listOf(5,15,30,45,60)[i-1] * 60000L)
+            if (i in 1..5) { handler.postDelayed(sleepRunnable, listOf(5,15,30,45,60)[i-1] * 60000L); handler.postDelayed(sleepTick, 1000) }
             toast("Sleep timer " + labels[i])
         }.show().also { it.setOnDismissListener { window.decorView.post { applyImmersive() } } }
     }
-    private fun decoderLabel() = when (decoderMode ?: prefs.defaultDecoder) { "hw" -> "HW"; "sw" -> "SW"; else -> "HW+" }
+    private fun decoderLabel() = when (decoderMode ?: prefs.defaultDecoder) { "hw" -> "HW Direct"; "sw" -> "SW"; else -> "HW Copy" }
     private fun decoderPicker() {
-        val labels = arrayOf("HW (Hardware saja)","HW+ (Auto + fallback)","SW (Software)"); val values = arrayOf("hw","hw_plus","sw")
+        val labels = arrayOf("HW Direct (mediacodec)","HW Copy (mediacodec-copy)","SW (Software)"); val values = arrayOf("hw","hw_plus","sw")
         MaterialAlertDialogBuilder(this).setTitle("Decoder").setSingleChoiceItems(labels, values.indexOf(decoderMode ?: prefs.defaultDecoder)) { d, i ->
             decoderMode = values[i]
             val pos = mpv?.getPropertyDouble("time-pos") ?: 0.0
@@ -425,10 +424,13 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             speed = values[i]; mpv?.setPropertyDouble("speed", speed.toDouble()); d.dismiss()
         }.show().also { it.setOnDismissListener { window.decorView.post { applyImmersive() } } }
     }
-    private fun aspectPicker() {
-        MaterialAlertDialogBuilder(this).setTitle("Aspect ratio").setSingleChoiceItems(arrayOf("Fit","Fill","Zoom"), aspectMode) { d, i ->
-            aspectMode = i; mpv?.setPropertyDouble("panscan", if (i == 0) 0.0 else 1.0); d.dismiss()
-        }.show().also { it.setOnDismissListener { window.decorView.post { applyImmersive() } } }
+    private fun aspectLabel() = arrayOf("Fit","Fill","Zoom")[aspectMode]
+    // Sekali tekan langsung cycle Fit -> Zoom -> Fill -> Fit (tanpa picker).
+    // Indeks lama dipertahankan: 0=Fit, 1=Fill, 2=Zoom; Fill/Zoom panscan=1.
+    private fun cycleAspect() {
+        aspectMode = when (aspectMode) { 0 -> 2; 2 -> 1; else -> 0 }
+        mpv?.setPropertyDouble("panscan", if (aspectMode == 0) 0.0 else 1.0)
+        toast("Aspect ratio: ${aspectLabel()}")
     }
     private fun rename() {
         val curPath = paths.getOrNull(index) ?: return
@@ -533,22 +535,6 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             intent.intentSender
         }
     } catch (_: Exception) { null }
-    private fun slideshowDialog() {
-        val anims = arrayOf("Fade","Slide","None"); val intervals = arrayOf("Video length","5 seconds","10 seconds","30 seconds","60 seconds")
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48,24,48,24) }
-        layout.addView(TextView(this).apply { text = "Animation" })
-        anims.forEachIndexed { i, name -> layout.addView(RadioButton(this).apply { text=name; isChecked=prefs.slideshowAnim==i; setOnClickListener{prefs.slideshowAnim=i} }) }
-        layout.addView(TextView(this).apply { text = "Interval" })
-        intervals.forEachIndexed { i, name -> layout.addView(RadioButton(this).apply { text=name; isChecked=prefs.slideshowInterval==i; setOnClickListener{prefs.slideshowInterval=i} }) }
-        MaterialAlertDialogBuilder(this).setTitle("Slideshow").setView(ScrollView(this).apply{addView(layout)})
-            .setNegativeButton("Batal", null)
-            .setPositiveButton("Mulai") { _, _ ->
-                slideshow?.let { handler.removeCallbacks(it) }
-                val delay = longArrayOf(10000,5000,10000,30000,60000)[prefs.slideshowInterval]
-                val r = object : Runnable { override fun run() { move(1); handler.postDelayed(this, delay) } }
-                slideshow = r; handler.postDelayed(r, delay); toast("Slideshow")
-            }.show().also { it.setOnDismissListener { window.decorView.post { applyImmersive() } } }
-    }
     private fun showSubtitleCustomize() {
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48,24,48,24) }
         layout.addView(com.google.android.material.button.MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
