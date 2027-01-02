@@ -55,6 +55,10 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     private val hideToastRunnable = Runnable { b.seekToast.animate().cancel(); b.seekToast.animate().alpha(0f).setDuration(100L).withEndAction { b.seekToast.visibility = View.GONE }.start() }
     private var fontPath: String? = null
     private var muted = false
+    // Rename menunggu izin tulis sistem (createWriteRequest, request 4103).
+    private var pendingRenamePath: String? = null
+    private var pendingRenameName: String? = null
+    private var pendingRenameIndex = -1
     private var slideshow: Runnable? = null
     private var holdRunnable: Runnable? = null
     private var singleTapRunnable: Runnable? = null
@@ -433,17 +437,102 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         MaterialAlertDialogBuilder(this).setTitle("Rename").setView(input).setPositiveButton("OK") { _, _ ->
             val base = input.text.toString().trim()
             if (base.isEmpty() || base == "." || base == ".." || base.contains('/') || base.contains('\\')) { toast("Nama tidak valid"); return@setPositiveButton }
-            val dest = File(file.parent, if (file.extension.isEmpty()) base else base + "." + file.extension)
-            if (dest.absolutePath == file.absolutePath) return@setPositiveButton
-            if (!dest.exists() && file.renameTo(dest)) {
-                paths = paths.toMutableList().also { it[index] = dest.absolutePath }
-                if (loadedPath == curPath) loadedPath = dest.absolutePath
-                if (externalSubFor == curPath) externalSubFor = dest.absolutePath
-                b.title.text = dest.name; toast("Renamed")
-                android.media.MediaScannerConnection.scanFile(this, arrayOf(dest.absolutePath), null, null)
-            } else toast("Rename failed")
+            val newName = if (file.extension.isEmpty()) base else base + "." + file.extension
+            if (newName == file.name) return@setPositiveButton
+            doRename(curPath, index, newName, allowPermissionRequest = true)
         }.setNegativeButton("Cancel", null).show().also { it.setOnDismissListener { window.decorView.post { applyImmersive() } } }
     }
+
+    // Rename lewat MediaStore (lihat MainActivity.doRename): update
+    // DISPLAY_NAME, sistem yang me-rename file fisik; media bukan milik
+    // aplikasi butuh izin tulis sekali via dialog sistem, lalu update diulangi.
+    private fun doRename(curPath: String, atIndex: Int, newName: String, allowPermissionRequest: Boolean) {
+        Thread {
+            val file = File(curPath); val dest = File(file.parent, newName)
+            fun fail(msg: String) = runOnUiThread { toast(msg) }
+            fun success(newPath: String) = runOnUiThread {
+                if (paths.getOrNull(atIndex) == curPath)
+                    paths = paths.toMutableList().also { it[atIndex] = newPath }
+                if (loadedPath == curPath) loadedPath = newPath
+                if (externalSubFor == curPath) externalSubFor = newPath
+                if (pendingRestoreFor == curPath) pendingRestoreFor = newPath
+                if (paths.getOrNull(index) == newPath) b.title.text = File(newPath).name
+                toast("Renamed")
+            }
+            if (dest.exists() && !dest.absolutePath.equals(file.absolutePath, ignoreCase = true)) {
+                fail("Rename failed: nama sudah dipakai"); return@Thread
+            }
+            var id = 0L
+            try {
+                contentResolver.query(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                    arrayOf(android.provider.MediaStore.Video.Media._ID),
+                    android.provider.MediaStore.Video.Media.DATA + "=?", arrayOf(curPath), null)
+                    ?.use { c -> if (c.moveToFirst()) id = c.getLong(0) }
+            } catch (_: Exception) {}
+            if (Build.VERSION.SDK_INT < 29 || id <= 0) {
+                // API lama / file tidak terindeks MediaStore: renameTo langsung.
+                val ok = try { file.renameTo(dest) } catch (_: Exception) { false }
+                if (ok) {
+                    try {
+                        val values = android.content.ContentValues().apply {
+                            put(android.provider.MediaStore.Video.Media.DATA, dest.absolutePath)
+                            put(android.provider.MediaStore.Video.Media.DISPLAY_NAME, newName)
+                        }
+                        if (id > 0) contentResolver.update(
+                            android.content.ContentUris.withAppendedId(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id), values, null, null)
+                        else contentResolver.update(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values,
+                            android.provider.MediaStore.Video.Media.DATA + "=?", arrayOf(curPath))
+                    } catch (_: Exception) {}
+                    android.media.MediaScannerConnection.scanFile(this, arrayOf(dest.absolutePath), null, null)
+                    success(dest.absolutePath)
+                } else fail("Rename failed")
+                return@Thread
+            }
+            val uri = android.content.ContentUris.withAppendedId(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
+            try {
+                val values = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Video.Media.DISPLAY_NAME, newName)
+                }
+                val rows = contentResolver.update(uri, values, null, null)
+                if (rows > 0) {
+                    // Ambil path aktual sesudah rename (sistem bisa menyesuaikan nama).
+                    var newPath = dest.absolutePath
+                    try {
+                        contentResolver.query(uri, arrayOf(android.provider.MediaStore.Video.Media.DATA), null, null, null)
+                            ?.use { c -> if (c.moveToFirst()) c.getString(0)?.let { newPath = it } }
+                    } catch (_: Exception) {}
+                    success(newPath)
+                } else fail("Rename failed")
+            } catch (e: SecurityException) {
+                if (!allowPermissionRequest) { fail("Rename failed: izin ditolak"); return@Thread }
+                runOnUiThread {
+                    pendingRenamePath = curPath; pendingRenameName = newName; pendingRenameIndex = atIndex
+                    try {
+                        val sender = if (Build.VERSION.SDK_INT >= 30)
+                            android.provider.MediaStore.createWriteRequest(contentResolver, listOf(uri)).intentSender
+                        else recoverableSender(e) ?: throw e
+                        startIntentSenderForResult(sender, 4103, null, 0, 0, 0)
+                    } catch (_: Exception) {
+                        pendingRenamePath = null; pendingRenameName = null; pendingRenameIndex = -1
+                        toast("Rename failed: izin ditolak")
+                    }
+                }
+            } catch (e: Exception) {
+                fail("Rename failed" + (e.message?.let { ": $it" } ?: ""))
+            }
+        }.start()
+    }
+
+    // RecoverableSecurityException baru ada di API 29; ambil intentSender-nya
+    // via refleksi agar class-nya tidak dirujuk langsung di API lebih lama.
+    private fun recoverableSender(e: SecurityException): android.content.IntentSender? = try {
+        if (e.javaClass.name != "android.app.RecoverableSecurityException") null
+        else {
+            val action = e.javaClass.getMethod("getUserAction").invoke(e)
+            val intent = action.javaClass.getMethod("getActionIntent").invoke(action) as android.app.PendingIntent
+            intent.intentSender
+        }
+    } catch (_: Exception) { null }
     private fun slideshowDialog() {
         val anims = arrayOf("Fade","Slide","None"); val intervals = arrayOf("Video length","5 seconds","10 seconds","30 seconds","60 seconds")
         val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48,24,48,24) }
@@ -502,7 +591,15 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     }
     private fun pickFile(code: Int) { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type="*/*" }, code) }
     @Deprecated("Deprecated") override fun onActivityResult(req: Int, res: Int, data: Intent?) {
-        super.onActivityResult(req,res,data); if (res != RESULT_OK) return
+        super.onActivityResult(req,res,data)
+        if (req == 4103) {
+            val path = pendingRenamePath; val name = pendingRenameName; val at = pendingRenameIndex
+            pendingRenamePath = null; pendingRenameName = null; pendingRenameIndex = -1
+            if (res == RESULT_OK && path != null && name != null) doRename(path, at, name, allowPermissionRequest = false)
+            else toast("Rename dibatalkan")
+            return
+        }
+        if (res != RESULT_OK) return
         val uri = data?.data ?: return
         Thread { try {
             var rawName = if (req == 4101) "picked.srt" else "picked.ttf"

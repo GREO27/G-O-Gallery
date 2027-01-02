@@ -41,6 +41,9 @@ class MainActivity : AppCompatActivity() {
     private var videoAdapter: VideoAdapter? = null
     private var adapterViewList: Boolean? = null
     private var suppressSearch = false
+    // Rename menunggu izin tulis sistem (createWriteRequest, request 78).
+    private var pendingRenameVideo: Video? = null
+    private var pendingRenameName: String? = null
 
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
@@ -162,6 +165,12 @@ class MainActivity : AppCompatActivity() {
         if (requestCode == 77) {
             Toast.makeText(this, if (resultCode == RESULT_OK) "Deleted" else "Delete failed", Toast.LENGTH_SHORT).show()
             if (resultCode == RESULT_OK) load()
+        }
+        if (requestCode == 78) {
+            val v = pendingRenameVideo; val name = pendingRenameName
+            pendingRenameVideo = null; pendingRenameName = null
+            if (resultCode == RESULT_OK && v != null && name != null) doRename(v, name, allowPermissionRequest = false)
+            else Toast.makeText(this, "Rename dibatalkan", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -292,7 +301,8 @@ class MainActivity : AppCompatActivity() {
     private fun ensureLayout() {
         val lm = b.grid.layoutManager
         if (prefs.viewList) {
-            if (lm !is androidx.recyclerview.widget.LinearLayoutManager)
+            // GridLayoutManager turunan LinearLayoutManager: cek Grid dulu, bukan Linear.
+            if (lm == null || lm is GridLayoutManager)
                 b.grid.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(this)
         } else if (lm is GridLayoutManager) {
             if (lm.spanCount != prefs.columns) lm.spanCount = prefs.columns
@@ -677,33 +687,85 @@ class MainActivity : AppCompatActivity() {
                                     newName.contains('/') || newName.contains('\\') ->
                                     Toast.makeText(this, "Nama tidak valid", Toast.LENGTH_SHORT).show()
                                 newName == v.name -> {}
-                                else -> pool.execute {
-                                    val old = java.io.File(v.path); val dest = java.io.File(old.parentFile, newName)
-                                    val ok = !dest.exists() && old.renameTo(dest)
-                                    if (ok) {
-                                        // Samakan MediaStore agar daftar/query berikutnya konsisten.
-                                        try {
-                                            val values = android.content.ContentValues().apply {
-                                                put(MediaStore.Video.Media.DATA, dest.absolutePath)
-                                                put(MediaStore.Video.Media.DISPLAY_NAME, newName)
-                                            }
-                                            if (v.id > 0) contentResolver.update(
-                                                android.content.ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, v.id), values, null, null)
-                                            else contentResolver.update(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values,
-                                                MediaStore.Video.Media.DATA + "=?", arrayOf(v.path))
-                                        } catch (_: Exception) {}
-                                        android.media.MediaScannerConnection.scanFile(this, arrayOf(dest.absolutePath), null, null)
-                                    }
-                                    runOnUiThread {
-                                        Toast.makeText(this, if (ok) "Renamed" else "Rename failed", Toast.LENGTH_SHORT).show()
-                                        if (ok) load()
-                                    }
-                                }
+                                else -> doRename(v, newName, allowPermissionRequest = true)
                             }
                         }.setNegativeButton("Cancel", null).show()
                 }
             }.show()
     }
+    // Rename lewat MediaStore: scoped storage menolak File.renameTo() untuk
+    // media bukan milik aplikasi, tapi update DISPLAY_NAME membuat sistem
+    // yang me-rename file fisiknya. File bukan milik aplikasi butuh izin
+    // tulis sekali lewat dialog sistem (createWriteRequest API 30+,
+    // RecoverableSecurityException di API 29); sesudah diizinkan update diulangi.
+    private fun doRename(v: Video, newName: String, allowPermissionRequest: Boolean) {
+        pool.execute {
+            val old = File(v.path); val dest = File(old.parentFile, newName)
+            fun fail(msg: String) = runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() }
+            if (dest.exists() && !dest.absolutePath.equals(old.absolutePath, ignoreCase = true)) {
+                fail("Rename failed: nama sudah dipakai"); return@execute
+            }
+            var id = v.id
+            if (id <= 0) try {
+                contentResolver.query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.Video.Media._ID),
+                    MediaStore.Video.Media.DATA + "=?", arrayOf(v.path), null)?.use { c -> if (c.moveToFirst()) id = c.getLong(0) }
+            } catch (_: Exception) {}
+            if (Build.VERSION.SDK_INT < 29 || id <= 0) {
+                // API lama / file tidak terindeks MediaStore: renameTo langsung.
+                val ok = try { old.renameTo(dest) } catch (_: Exception) { false }
+                if (ok) {
+                    try {
+                        val values = android.content.ContentValues().apply {
+                            put(MediaStore.Video.Media.DATA, dest.absolutePath)
+                            put(MediaStore.Video.Media.DISPLAY_NAME, newName)
+                        }
+                        if (id > 0) contentResolver.update(
+                            android.content.ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id), values, null, null)
+                        else contentResolver.update(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values,
+                            MediaStore.Video.Media.DATA + "=?", arrayOf(v.path))
+                    } catch (_: Exception) {}
+                    android.media.MediaScannerConnection.scanFile(this, arrayOf(dest.absolutePath), null, null)
+                    runOnUiThread { Toast.makeText(this, "Renamed", Toast.LENGTH_SHORT).show(); load() }
+                } else fail("Rename failed")
+                return@execute
+            }
+            val uri = android.content.ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
+            try {
+                val values = android.content.ContentValues().apply { put(MediaStore.Video.Media.DISPLAY_NAME, newName) }
+                val rows = contentResolver.update(uri, values, null, null)
+                if (rows > 0) runOnUiThread { Toast.makeText(this, "Renamed", Toast.LENGTH_SHORT).show(); load() }
+                else fail("Rename failed")
+            } catch (e: SecurityException) {
+                if (!allowPermissionRequest) { fail("Rename failed: izin ditolak"); return@execute }
+                runOnUiThread {
+                    pendingRenameVideo = v; pendingRenameName = newName
+                    try {
+                        val sender = if (Build.VERSION.SDK_INT >= 30)
+                            MediaStore.createWriteRequest(contentResolver, listOf(uri)).intentSender
+                        else recoverableSender(e) ?: throw e
+                        startIntentSenderForResult(sender, 78, null, 0, 0, 0)
+                    } catch (_: Exception) {
+                        pendingRenameVideo = null; pendingRenameName = null
+                        Toast.makeText(this, "Rename failed: izin ditolak", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } catch (e: Exception) {
+                fail("Rename failed" + (e.message?.let { ": $it" } ?: ""))
+            }
+        }
+    }
+
+    // RecoverableSecurityException baru ada di API 29; ambil intentSender-nya
+    // via refleksi agar class-nya tidak dirujuk langsung di API lebih lama.
+    private fun recoverableSender(e: SecurityException): android.content.IntentSender? = try {
+        if (e.javaClass.name != "android.app.RecoverableSecurityException") null
+        else {
+            val action = e.javaClass.getMethod("getUserAction").invoke(e)
+            val intent = action.javaClass.getMethod("getActionIntent").invoke(action) as android.app.PendingIntent
+            intent.intentSender
+        }
+    } catch (_: Exception) { null }
+
     private fun confirmDelete(v: Video) {
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Delete video?").setMessage(v.name)
             .setPositiveButton("Delete") { _, _ ->
