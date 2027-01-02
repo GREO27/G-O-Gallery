@@ -28,9 +28,11 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     private var repeatMode = 0
     private var sleepEndAtMs = 0L
     private var sleepMenuItem: android.view.MenuItem? = null
-    private val sleepTick = object : Runnable { override fun run() { sleepMenuItem?.title = sleepLabel(); if (sleepEndAtMs > 0 && SystemClock.elapsedRealtime() >= sleepEndAtMs) sleepRunnable.run() else handler.postDelayed(this, 1000) } }
+    // Tipe eksplisit: sleepTick dan sleepRunnable saling mereferensikan, tanpa ini
+    // type inference Kotlin rekursif dan compile gagal.
+    private val sleepTick: Runnable = object : Runnable { override fun run() { sleepMenuItem?.title = sleepLabel(); if (sleepEndAtMs > 0 && SystemClock.elapsedRealtime() >= sleepEndAtMs) sleepRunnable.run() else handler.postDelayed(this, 1000) } }
     private var sleepEndOfVideo = false
-    private val sleepRunnable = Runnable { sleepEndAtMs = 0L; sleepEndOfVideo = false; handler.removeCallbacks(sleepTick); toast("Sleep timer finished"); finishAffinity() }
+    private val sleepRunnable: Runnable = Runnable { sleepEndAtMs = 0L; sleepEndOfVideo = false; handler.removeCallbacks(sleepTick); toast("Sleep timer finished"); finishAffinity() }
     private var eofGuard = false
     private val shuffleQueue = mutableListOf<Int>()
     private var speed = 1f
