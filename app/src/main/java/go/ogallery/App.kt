@@ -14,9 +14,12 @@ class App : Application() {
         val prev = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
             try {
-                if (getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("crashLog", true)) {
+                if (getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("crashLog", false)) {
                     val dir = java.io.File(getExternalFilesDir(null), "crash"); dir.mkdirs()
-                    java.io.File(dir, "crash.txt").appendText(java.util.Date().toString() + "\n" + android.util.Log.getStackTraceString(e) + "\n---\n")
+                    val log = java.io.File(dir, "crash.txt")
+                    // Rotasi: file lama jadi crash.old.txt, total log tidak tumbuh tanpa batas.
+                    if (log.length() > 256 * 1024) { val old = java.io.File(dir, "crash.old.txt"); old.delete(); log.renameTo(old) }
+                    log.appendText(java.util.Date().toString() + "\n" + android.util.Log.getStackTraceString(e) + "\n---\n")
                 }
             } catch (_: Exception) {}
             prev?.uncaughtException(t, e)

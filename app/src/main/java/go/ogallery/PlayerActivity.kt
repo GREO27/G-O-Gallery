@@ -39,6 +39,11 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     private var externalSub: String? = null; private var externalSubFor: String? = null; private var externalSubActive = false
     private var currentSubCodec = ""; private var savedPortraitTopInset = 0
     private var loadedPath: String? = null; private var savedPos = 0.0; private var savedPaused = false
+    private var seeking = false
+    // Restore posisi setelah loadfile (ganti decoder / recreate): diterapkan saat
+    // event FILE_LOADED, bukan tebakan waktu. pendingRestoreFor = path tujuannya.
+    private var pendingRestorePos: Double? = null; private var pendingRestorePaused = false
+    private var pendingRestoreFor: String? = null; private var pendingRestoreToast: String? = null
     private var contentFd: android.os.ParcelFileDescriptor? = null
     private val hideToastRunnable = Runnable { b.seekToast.animate().cancel(); b.seekToast.animate().alpha(0f).setDuration(100L).withEndAction { b.seekToast.visibility = View.GONE }.start() }
     private var fontPath: String? = null
@@ -51,8 +56,9 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         override fun run() {
             val pos = mpv?.getPropertyDouble("time-pos") ?: 0.0
             val dur = mpv?.getPropertyDouble("duration") ?: 0.0
-            if (dur > 0) { b.seek.max = (dur * 1000).toInt().coerceAtLeast(1); b.seek.progress = (pos * 1000).toInt().coerceIn(0, b.seek.max) }
-            b.time.text = fmt((pos * 1000).toLong()); b.duration.text = fmt((dur * 1000).toLong())
+            if (dur > 0) b.seek.max = (dur * 1000).toInt().coerceAtLeast(1)
+            if (!seeking) { if (dur > 0) b.seek.progress = (pos * 1000).toInt().coerceIn(0, b.seek.max); b.time.text = fmt((pos * 1000).toLong()) }
+            b.duration.text = fmt((dur * 1000).toLong())
             handler.postDelayed(this, 500)
         }
     }
@@ -64,6 +70,11 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         index = intent.getIntExtra("index", 0).coerceIn(0, (paths.size - 1).coerceAtLeast(0))
         val sameFolder = paths.getOrNull(index)?.substringBeforeLast('/')
         if (sameFolder != null) { val cur = paths[index]; paths = paths.filter { it.substringBeforeLast('/') == sameFolder }; index = paths.indexOf(cur).coerceAtLeast(0) }
+        if (s != null && paths.isNotEmpty()) {
+            index = s.getInt("index", index).coerceIn(0, paths.size - 1)
+            val rp = s.getDouble("pos", 0.0)
+            if (rp > 0) { pendingRestorePos = rp; pendingRestorePaused = s.getBoolean("paused", false); pendingRestoreFor = paths[index] }
+        }
         repeatMode = prefs.repeatDefault
         applyBars(resources.configuration); applyImmersive(); setupInsets()
         b.btnBack.setOnClickListener { finish() }
@@ -76,7 +87,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         b.btnHide.setOnLongClickListener { showSubtitleMenu(); true }
         b.btnMenu.setOnClickListener { showMenu(it) }
         bottomScrimBg = b.bottomBar.background; applyGradientVisibility(); setupGestures()
-        b.seek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) { if (fromUser) b.time.text = fmt(progress.toLong()) }; override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}; override fun onStopTrackingTouch(sb: android.widget.SeekBar?) { mpv?.setPropertyDouble("time-pos", (sb?.progress ?: 0) / 1000.0) } })
+        b.seek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener { override fun onProgressChanged(sb: android.widget.SeekBar?, progress: Int, fromUser: Boolean) { if (fromUser) b.time.text = fmt(progress.toLong()) }; override fun onStartTrackingTouch(sb: android.widget.SeekBar?) { seeking = true }; override fun onStopTrackingTouch(sb: android.widget.SeekBar?) { seeking = false; mpv?.setPropertyDouble("time-pos", (sb?.progress ?: 0) / 1000.0) } })
         initMpv(); handler.removeCallbacks(progress); handler.post(progress)
     }
     private fun initMpv() {
@@ -137,6 +148,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         if (paths.isEmpty()) return
         val path = paths[index]; b.title.text = displayName(path)
         loadedPath = path; savedPos = 0.0; savedPaused = false
+        if (pendingRestoreFor != path) { pendingRestorePos = null; pendingRestoreFor = null; pendingRestoreToast = null }
         // State subtitle per-video: codec lama tidak boleh bocor ke video berikutnya,
         // subtitle eksternal hanya untuk video saat ia dipilih.
         currentSubCodec = ""
@@ -342,11 +354,11 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             val paused = mpv?.getPropertyBoolean("pause") ?: false
             mpv?.setPropertyString("hwdec", hwdec())
             val curPath = paths.getOrNull(index) ?: run { d.dismiss(); return@setSingleChoiceItems }
+            pendingRestorePos = pos; pendingRestorePaused = paused; pendingRestoreFor = curPath
+            pendingRestoreToast = "Decoder: ${decoderLabel()}"
             mpv?.command(arrayOf("loadfile", loadTarget(curPath), "replace"))
-            handler.postDelayed({
-                mpv?.setPropertyDouble("time-pos", pos); mpv?.setPropertyBoolean("pause", paused)
-                toast("Decoder: ${decoderLabel()} (aktif: ${mpv?.getPropertyString("hwdec-current") ?: hwdec()})")
-            }, 600)
+            // Fallback kalau event FILE_LOADED tidak datang (file gagal load dsb).
+            handler.postDelayed({ applyPendingRestore() }, 3000)
             d.dismiss()
         }.show().also { it.setOnDismissListener { window.decorView.post { applyImmersive() } } }
     }
@@ -431,10 +443,27 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         super.onActivityResult(req,res,data); if (res != RESULT_OK) return
         val uri = data?.data ?: return
         Thread { try {
-            var name = "picked.srt"
-            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) name = it.getString(0) ?: name }
-            val out = File(File(cacheDir,"subtitle").apply{mkdirs()}, name)
-            contentResolver.openInputStream(uri)?.use { i -> out.outputStream().use { i.copyTo(it) } }
+            var rawName = if (req == 4101) "picked.srt" else "picked.ttf"
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) rawName = it.getString(0) ?: rawName }
+            // Sanitasi: buang path (../), karakter aneh, dan titik di depan.
+            val name = rawName.substringAfterLast('/').substringAfterLast('\\')
+                .replace(Regex("[^A-Za-z0-9._-]"), "_").trimStart('.').ifEmpty { if (req == 4101) "picked.srt" else "picked.ttf" }
+            val ext = name.substringAfterLast('.', "").lowercase()
+            val allowed = if (req == 4101) listOf("srt","ass","ssa","vtt","ttml","xml","sub") else listOf("ttf","otf")
+            if (ext !in allowed) throw Exception("Format tidak didukung: .$ext")
+            val dir = File(cacheDir, "subtitle").apply { mkdirs() }
+            val out = File(dir, name)
+            if (out.canonicalFile.parentFile != dir.canonicalFile) throw Exception("Nama file tidak valid")
+            // Copy berbatas: subtitle maks 10MB, font maks 20MB.
+            val maxBytes = if (req == 4101) 10L * 1024 * 1024 else 20L * 1024 * 1024
+            contentResolver.openInputStream(uri)?.use { i ->
+                out.outputStream().use { o ->
+                    val buf = ByteArray(8192); var total = 0L
+                    while (true) { val n = i.read(buf); if (n < 0) break; total += n
+                        if (total > maxBytes) { o.close(); out.delete(); throw Exception("File terlalu besar") }
+                        o.write(buf, 0, n) }
+                }
+            } ?: throw Exception("Tidak bisa membuka file")
             runOnUiThread {
                 if (req == 4101) { externalSub = out.absolutePath; externalSubFor = paths.getOrNull(index); externalSubActive = true; subEnabled = true; b.btnHide.alpha = 1f; mpv?.command(arrayOf("sub-add", out.absolutePath, "select")); applySubStyle(out.extension); toast("Subtitle: $name") }
                 else { fontPath = out.absolutePath; applySubStyle() }
@@ -497,7 +526,13 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     }
     override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); applyCutoutMode(c.orientation == Configuration.ORIENTATION_LANDSCAPE); applyBars(c); applySubStyle(); ; applyImmersive() }
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) window.decorView.post { applyImmersive() } }
-    override fun onResume() { super.onResume(); applyBars(resources.configuration); applyCutoutMode(resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE); applyImmersive() }
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        out.putInt("index", index)
+        out.putDouble("pos", mpv?.getPropertyDouble("time-pos") ?: savedPos)
+        out.putBoolean("paused", mpv?.getPropertyBoolean("pause") ?: savedPaused)
+    }
+    override fun onResume() { super.onResume(); handler.removeCallbacks(progress); handler.post(progress); applyBars(resources.configuration); applyCutoutMode(resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE); applyImmersive() }
     override fun onStop() { super.onStop(); if (prefs.backgroundPlay && mpv?.getPropertyBoolean("pause") == false) showMediaNotification() }
     private fun showMediaNotification() {
         val nm = getSystemService(android.app.NotificationManager::class.java)
@@ -508,7 +543,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             .build()
         try { nm.notify(42,n) } catch (_: Exception) {}
     }
-    override fun onPause() { super.onPause(); if (!prefs.backgroundPlay) mpv?.setPropertyBoolean("pause", true) }
+    override fun onPause() { super.onPause(); handler.removeCallbacks(progress); if (!prefs.backgroundPlay) { mpv?.setPropertyBoolean("pause", true); b.btnPlay.setImageResource(R.drawable.ic_play) } }
     override fun onDestroy() { handler.removeCallbacksAndMessages(null); getSystemService(android.app.NotificationManager::class.java).cancel(42); mpv?.removeObserver(this); mpv?.detachSurface(); mpv?.destroy(); mpv=null; contentFd?.let { try { it.close() } catch (_: Exception) {} }; contentFd = null; super.onDestroy() }
     override fun eventProperty(name: String) {}
     override fun eventProperty(name: String, value: Long) {}
@@ -534,12 +569,25 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             } else { b.subCustom.visibility = View.VISIBLE; b.subCustom.text = value; b.subCustom.invalidate() }
         }
     }
-    override fun event(eventId: Int) { /* EOF ditangani sekali lewat observer eof-reached + eofGuard */ }
+    private fun applyPendingRestore() {
+        val pos = pendingRestorePos ?: return
+        pendingRestorePos = null; pendingRestoreFor = null
+        if (pos > 0) mpv?.setPropertyDouble("time-pos", pos)
+        mpv?.setPropertyBoolean("pause", pendingRestorePaused)
+        b.btnPlay.setImageResource(if (pendingRestorePaused) R.drawable.ic_play else R.drawable.ic_pause)
+        pendingRestoreToast?.let { toast("$it (aktif: ${mpv?.getPropertyString("hwdec-current") ?: hwdec()})") }
+        pendingRestoreToast = null
+    }
+    override fun event(eventId: Int) {
+        // MPV_EVENT_FILE_LOADED = 8: file baru siap, restore posisi decoder/recreate.
+        // EOF tetap ditangani sekali lewat observer eof-reached + eofGuard.
+        if (eventId == 8 && pendingRestorePos != null) runOnUiThread { applyPendingRestore() }
+    }
     private fun toast(msg: String) {
         handler.removeCallbacks(hideToastRunnable); b.seekToast.animate().cancel(); b.seekToast.text = msg
         if (b.seekToast.visibility != View.VISIBLE) { b.seekToast.alpha = 0f; b.seekToast.visibility = View.VISIBLE; b.seekToast.animate().alpha(1f).setDuration(100L).start() }
         else b.seekToast.alpha = 1f
         handler.postDelayed(hideToastRunnable, 500L)
     }
-    private fun fmt(ms: Long): String { val s=ms/1000; return "%02d:%02d".format(s/60,s%60) }
+    private fun fmt(ms: Long): String { val s = (ms / 1000).coerceAtLeast(0); return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, (s % 3600) / 60, s % 60) else "%02d:%02d".format(s / 60, s % 60) }
 }
