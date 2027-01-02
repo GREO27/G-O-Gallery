@@ -36,8 +36,11 @@ class MainActivity : AppCompatActivity() {
     private var permDeniedOnce = false
     private var firstLoad = true
     private val pool = Executors.newFixedThreadPool(3)
-    private val thumbCache = mutableMapOf<String, android.graphics.Bitmap>()
-    private val qualityCache = mutableMapOf<String,String>()
+    private val qualityCache = java.util.concurrent.ConcurrentHashMap<String,String>()
+    private var folderAdapter: FolderAdapter? = null
+    private var videoAdapter: VideoAdapter? = null
+    private var adapterViewList: Boolean? = null
+    private var suppressSearch = false
 
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
@@ -104,6 +107,7 @@ class MainActivity : AppCompatActivity() {
         b.btnShorts.setOnClickListener { startActivity(Intent(this, DoomscrollFolderActivity::class.java)) }
         b.btnMenu.setOnClickListener { showMenu(it) }
         b.btnAll.setOnClickListener {
+            clearSearch()
             if (allMode) {
                 allMode = false
                 val pf = prevFolder
@@ -140,7 +144,7 @@ class MainActivity : AppCompatActivity() {
         permDeniedOnce = true
         folders = emptyList(); current = null; allMode = false
         b.title.visibility = View.GONE
-        b.grid.adapter = FolderAdapter(mutableListOf())
+        showFolderItems(mutableListOf())
         b.empty.text = "Izin akses video ditolak. Ketuk untuk memberi izin."
         b.empty.visibility = View.VISIBLE
     }
@@ -163,32 +167,38 @@ class MainActivity : AppCompatActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        clearSearch()
         if (allMode && prevFolder != null) { allMode = false; current = prevFolder; showVideos(prevFolder!!.videos, prevFolder!!.name) }
         else if (current != null || allMode) { current = null; allMode = false; showFolders() }
         else super.onBackPressed()
     }
 
     private fun load() {
-        // cache first for instant open
-        val cached = prefs.cache
-        if (cached.isNotEmpty()) {
-            folders = cached.lines().filter { it.contains("|") && File(it.substringAfterLast("|")).exists() }.groupBy { it.substringBeforeLast("|") }
-                .map { (folder, lines) ->
-                    Folder(File(folder).name, folder, lines.map {
-                        val parts = it.split("|")
-                        Video(parts[1], File(parts[1]).name, folder, 0, 0, 0)
-                    })
-                }
-            if (current == null && !allMode) showFolders()
-        }
+        // Parse cache + query MediaStore di background; render di main.
+        // Satu task berurutan: cache render awal root, hasil query menimpa.
         pool.execute {
+            val cached = prefs.cache
+            if (cached.isNotEmpty()) {
+                val fromCache = cached.lines().filter { it.contains("|") && File(it.substringAfterLast("|")).exists() }.groupBy { it.substringBeforeLast("|") }
+                    .map { (folder, lines) ->
+                        Folder(File(folder).name, folder, lines.map {
+                            val parts = it.split("|")
+                            Video(parts[1], File(parts[1]).name, folder, 0, 0, 0)
+                        })
+                    }
+                if (fromCache.isNotEmpty()) runOnUiThread {
+                    if (current == null && !allMode && b.search.text.isNullOrEmpty()) { folders = fromCache; showFolders() }
+                }
+            }
             val videos = queryVideos()
             val grouped = sortFolders(videos.groupBy { it.folder }.map { (path, v) -> Folder(File(path).name, path, sortVideos(v, folderSort(path), folderSortAsc(path))) })
             prefs.cache = videos.joinToString("\n") { it.folder + "|" + it.path }
             runOnUiThread {
                 b.refreshBar.visibility = View.GONE
                 folders = grouped
+                val q = b.search.text?.toString() ?: ""
                 when {
+                    q.isNotEmpty() -> filter(q)
                     allMode -> showVideos(grouped.flatMap { it.videos }, "All videos")
                     current != null -> {
                         val updated = grouped.firstOrNull { it.path == current!!.path }
@@ -196,8 +206,7 @@ class MainActivity : AppCompatActivity() {
                         else { current = null; showFolders() }
                     }
                     prefs.homeAll && firstLoad -> { allMode = true; showVideos(grouped.flatMap { it.videos }, "All videos") }
-                    b.search.text.isNullOrEmpty() -> showFolders()
-                    else -> filter(b.search.text.toString())
+                    else -> showFolders()
                 }
                 firstLoad = false
             }
@@ -260,44 +269,82 @@ class MainActivity : AppCompatActivity() {
         return if (prefs.sortAsc) sorted.reversed() else sorted
     }
 
+    private fun clearSearch() {
+        if (!b.search.text.isNullOrEmpty()) { suppressSearch = true; b.search.setText(""); suppressSearch = false }
+    }
+
     private fun filter(q: String) {
-        if (current != null || allMode) return
+        if (suppressSearch) return
+        if (current != null || allMode) {
+            val base = current?.videos ?: folders.flatMap { it.videos }
+            val f = if (q.isEmpty()) base else base.filter { it.name.contains(q, true) }
+            showVideos(f, current?.name ?: "All videos")
+            return
+        }
         val f = if (q.isEmpty()) sortFolders(folders) else folders.filter { it.name.contains(q, true) }
         b.title.visibility = View.GONE
         b.empty.text = "No videos"
         b.empty.visibility = if (f.isEmpty()) View.VISIBLE else View.GONE
-        b.grid.adapter = FolderAdapter(f.toMutableList())
+        showFolderItems(f.toMutableList())
+    }
+
+    // Adapter & layoutManager dipakai ulang; dibuat baru hanya bila mode list/grid berubah.
+    private fun ensureLayout() {
+        val lm = b.grid.layoutManager
+        if (prefs.viewList) {
+            if (lm !is androidx.recyclerview.widget.LinearLayoutManager)
+                b.grid.layoutManager = androidx.recyclerview.widget.LinearLayoutManager(this)
+        } else if (lm is GridLayoutManager) {
+            if (lm.spanCount != prefs.columns) lm.spanCount = prefs.columns
+        } else b.grid.layoutManager = GridLayoutManager(this, prefs.columns)
+        if (adapterViewList != prefs.viewList) { folderAdapter = null; videoAdapter = null; adapterViewList = prefs.viewList }
+    }
+
+    private fun showFolderItems(items: MutableList<Folder>) {
+        ensureLayout()
+        val a = folderAdapter
+        if (a == null) { val na = FolderAdapter(items); folderAdapter = na; b.grid.adapter = na }
+        else { a.items = items; if (b.grid.adapter !== a) b.grid.adapter = a; a.notifyDataSetChanged() }
     }
 
     private fun showFolders() {
         val restore = savedScroll; savedScroll = null
-        b.grid.layoutManager = if (prefs.viewList) androidx.recyclerview.widget.LinearLayoutManager(this)
-            else GridLayoutManager(this, prefs.columns)
         b.title.visibility = View.GONE
         b.empty.text = "No videos"
         b.empty.visibility = if (folders.isEmpty()) View.VISIBLE else View.GONE
-        b.grid.adapter = FolderAdapter(sortFolders(folders).toMutableList())
+        showFolderItems(sortFolders(folders).toMutableList())
         if (restore != null) b.grid.post { b.grid.layoutManager?.onRestoreInstanceState(restore) }
     }
 
     private fun showVideos(videos: List<Video>, title: String) {
-        b.grid.layoutManager = if (prefs.viewList) androidx.recyclerview.widget.LinearLayoutManager(this) else GridLayoutManager(this, prefs.columns)
         b.title.text = title
         b.title.visibility = View.VISIBLE
         b.empty.text = "No videos"
         b.empty.visibility = if (videos.isEmpty()) View.VISIBLE else View.GONE
-        b.grid.adapter = VideoAdapter(sortVideos(videos, folderSort(current?.path), folderSortAsc(current?.path)))
+        ensureLayout()
+        val items = sortVideos(videos, folderSort(current?.path), folderSortAsc(current?.path))
+        val a = videoAdapter
+        if (a == null) { val na = VideoAdapter(items); videoAdapter = na; b.grid.adapter = na }
+        else { a.items = items; if (b.grid.adapter !== a) b.grid.adapter = a; a.notifyDataSetChanged() }
     }
 
     private fun play(videos: List<Video>, index: Int) {
-        startActivity(Intent(this, PlayerActivity::class.java).apply {
-            putStringArrayListExtra("paths", ArrayList(videos.map { it.path }))
-            putExtra("index", index)
-        })
+        // Daftar path ditulis ke file internal, intent hanya membawa referensi+index:
+        // menghindari TransactionTooLargeException di library besar, next/prev tetap utuh.
+        val intent = Intent(this, PlayerActivity::class.java).putExtra("index", index)
+        try {
+            val f = File(cacheDir, "playlist.txt")
+            f.writeText(videos.joinToString("\u0000") { it.path })
+            intent.putExtra("playlistFile", f.absolutePath)
+        } catch (_: Exception) {
+            val from = minOf((index - 500).coerceAtLeast(0), (videos.size - 1000).coerceAtLeast(0))
+            val window = videos.subList(from, minOf(videos.size, from + 1000))
+            intent.putStringArrayListExtra("paths", ArrayList(window.map { it.path }))
+            intent.putExtra("index", index - from)
+        }
+        startActivity(intent)
     }
 
-    
-    
     private fun showRoundedMenu(anchor: View, items: List<Pair<String, () -> Unit>>, dark: Boolean = false) { M3Menu.show(this, anchor, items, dark) }
     private fun showMenu(anchor: View) {
         val titles = mutableListOf("Refresh", "Sort by")
@@ -384,7 +431,9 @@ class MainActivity : AppCompatActivity() {
                     com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Change view type")
                         .setSingleChoiceItems(items, prefs.columns - 2) { d, i ->
                             prefs.columns = i + 2
-                            b.grid.layoutManager = GridLayoutManager(this, prefs.columns)
+                            val glm = b.grid.layoutManager as? GridLayoutManager
+                            if (glm != null) glm.spanCount = prefs.columns
+                            else b.grid.layoutManager = GridLayoutManager(this, prefs.columns)
                             d.dismiss()
                         }.show()
                 }
@@ -468,8 +517,17 @@ class MainActivity : AppCompatActivity() {
     private fun thumbFolder(videos: List<Video>, iv: ImageView) {
         val first = videos.firstOrNull() ?: return
         thumb(first, iv)
-        iv.postDelayed({ if (iv.drawable == null && videos.size > 1) thumb(videos[1], iv) }, 1500)
-        iv.postDelayed({ if (iv.drawable == null && videos.size > 2) thumb(videos[2], iv) }, 3000)
+        // Fallback hanya bila holder masih menampilkan folder yang sama (tag belum berubah).
+        iv.postDelayed({ if (iv.tag == first.path && iv.drawable == null && videos.size > 1) thumb(videos[1], iv) }, 1500)
+        iv.postDelayed({ if (iv.tag == first.path && iv.drawable == null && videos.size > 2) thumb(videos[2], iv) }, 3000)
+    }
+
+    private fun scaleThumb(frame: Bitmap): Bitmap {
+        val sc = minOf(1f, 320f / maxOf(frame.width, frame.height))
+        if (sc >= 1f) return frame
+        val scaled = Bitmap.createScaledBitmap(frame, maxOf(1, (frame.width * sc).toInt()), maxOf(1, (frame.height * sc).toInt()), true)
+        if (scaled !== frame) frame.recycle() // frame 4K full-res jangan ditahan
+        return scaled
     }
     private fun thumb(video: Video, iv: ImageView) {
         iv.tag = video.path; ThumbCache.memory.get(ThumbCache.key(video.path, video.date, video.size))?.let { iv.setImageBitmap(it); return }
@@ -487,33 +545,54 @@ class MainActivity : AppCompatActivity() {
                         android.util.Size(320, 320), null)
                 } else {
                     val r = MediaMetadataRetriever()
-                    r.setDataSource(video.path)
-                    val frame = r.getFrameAtTime(1000000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: r.getFrameAtTime(0L)
-                    r.release()
-                    frame?.let { run { val s = minOf(1f, 320f / maxOf(it.width, it.height)); Bitmap.createScaledBitmap(it, maxOf(1,(it.width*s).toInt()), maxOf(1,(it.height*s).toInt()), true) } }
+                    try {
+                        r.setDataSource(video.path)
+                        (r.getFrameAtTime(1000000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: r.getFrameAtTime(0L))?.let { scaleThumb(it) }
+                    } finally { try { r.release() } catch (_: Exception) {} }
                 }
             } catch (_: Exception) { null } ?: try {
-                val cacheFile = java.io.File(cacheDir, "thumbs/v2_" + (video.path + video.date).hashCode() + ".jpg")
+                val key = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest((video.path + "|" + video.date + "|" + video.size).toByteArray())
+                    .joinToString("") { "%02x".format(it) }.take(32)
+                val cacheFile = java.io.File(cacheDir, "thumbs/v3_" + key + ".jpg")
                 if (cacheFile.exists()) android.graphics.BitmapFactory.decodeFile(cacheFile.absolutePath)
                 else {
-                    val r = MediaMetadataRetriever(); r.setDataSource(video.path)
-                    val frame = r.getFrameAtTime(0); r.release()
-                    frame?.let {
-                        val scaled = run { val s = minOf(1f, 320f / maxOf(it.width, it.height)); Bitmap.createScaledBitmap(it, maxOf(1,(it.width*s).toInt()), maxOf(1,(it.height*s).toInt()), true) }
+                    val r = MediaMetadataRetriever()
+                    val scaled = try {
+                        r.setDataSource(video.path)
+                        r.getFrameAtTime(0)?.let { scaleThumb(it) }
+                    } finally { try { r.release() } catch (_: Exception) {} }
+                    scaled?.also {
                         cacheFile.parentFile?.mkdirs()
-                        cacheFile.outputStream().use { out -> scaled.compress(Bitmap.CompressFormat.JPEG, 85, out) }
-                        scaled
+                        cacheFile.outputStream().use { out -> it.compress(Bitmap.CompressFormat.JPEG, 85, out) }
+                        pruneThumbDiskCache(cacheFile.parentFile)
                     }
                 }
             } catch (_: Exception) { null }
-            if (bmp != null) ThumbCache.memory.put(ThumbCache.key(video.path, video.date, video.size), bmp); runOnUiThread { if (iv.tag == video.path && bmp != null) iv.setImageBitmap(bmp) }
+            if (bmp != null) ThumbCache.memory.put(ThumbCache.key(video.path, video.date, video.size), bmp)
+            runOnUiThread { if (iv.tag == video.path && bmp != null) iv.setImageBitmap(bmp) }
         }
     }
+
+    private fun pruneThumbDiskCache(dir: java.io.File?) {
+        try {
+            val files = dir?.listFiles() ?: return
+            if (files.size > 300) files.sortedBy { it.lastModified() }.take(files.size - 250).forEach { it.delete() }
+        } catch (_: Exception) {}
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_UI_HIDDEN) ThumbCache.memory.evictAll()
+        else if (level >= TRIM_MEMORY_RUNNING_LOW) ThumbCache.memory.trimToSize(ThumbCache.memory.maxSize() / 2)
+    }
+
+    override fun onDestroy() { pool.shutdownNow(); super.onDestroy() }
 
     override fun onResume() { super.onResume()
         if (permDeniedOnce && hasVideoPermission()) { permDeniedOnce = false; b.empty.text = "No videos"; load() }
         val snap = settingsSnapshot; if (snap != null) { val now = "${prefs.theme}|${prefs.homeAll}|${prefs.viewList}|${prefs.sort}|${prefs.sortAsc}|${prefs.folderSorts}"; if (now != snap) load(); settingsSnapshot = null } }
-    inner class FolderAdapter(val items: MutableList<Folder>) : RecyclerView.Adapter<FolderAdapter.H>() {
+    inner class FolderAdapter(var items: MutableList<Folder>) : RecyclerView.Adapter<FolderAdapter.H>() {
         inner class H(val bind: ItemFolderBinding) : RecyclerView.ViewHolder(bind.root)
         override fun onCreateViewHolder(p: ViewGroup, t: Int): H {
             val layout = if (prefs.viewList) R.layout.item_folder_list else R.layout.item_folder
@@ -531,11 +610,11 @@ class MainActivity : AppCompatActivity() {
             }
             h.bind.thumb.setImageBitmap(null)
             if (!prefs.hiddenThumbFolders.lines().contains(f.path)) thumbFolder(f.videos.take(3), h.bind.thumb)
-            h.bind.root.setOnClickListener { savedScroll = b.grid.layoutManager?.onSaveInstanceState(); current = f; showVideos(f.videos, f.name) }
+            h.bind.root.setOnClickListener { savedScroll = b.grid.layoutManager?.onSaveInstanceState(); clearSearch(); current = f; showVideos(f.videos, f.name) }
         }
     }
 
-    inner class VideoAdapter(val items: List<Video>) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+    inner class VideoAdapter(var items: List<Video>) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         inner class H(val bind: ItemFolderBinding) : RecyclerView.ViewHolder(bind.root)
         inner class HL(val bind: go.ogallery.databinding.ItemVideoListBinding) : RecyclerView.ViewHolder(bind.root)
         override fun getItemViewType(i: Int) = if (prefs.viewList) 1 else 0
@@ -559,7 +638,7 @@ class MainActivity : AppCompatActivity() {
             } else if (h is H) {
                 h.bind.name.text = v.name
                 h.bind.count.visibility = View.GONE; h.bind.duration.visibility = View.VISIBLE; h.bind.duration.text = dur
-                h.bind.thumb.setImageBitmap(null); thumb(v, h.bind.thumb); bindBadges(v, h.bind.quality); bindBadges(v, h.bind.quality)
+                h.bind.thumb.setImageBitmap(null); thumb(v, h.bind.thumb); bindBadges(v, h.bind.quality)
                 h.bind.root.setOnClickListener { play(items, i) }
                 h.bind.root.setOnLongClickListener { longPressVideo(v); true }
             }
@@ -567,17 +646,20 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun bindBadges(v: Video, q: TextView) {
+        q.tag = v.path
         q.visibility = View.GONE
         val cachedQ = qualityCache[v.path]
         if (cachedQ != null) { q.text = cachedQ; q.visibility = if (cachedQ.isEmpty()) View.GONE else View.VISIBLE; return }
         pool.execute {
             var quality = ""
-            try { val r = android.media.MediaMetadataRetriever(); r.setDataSource(v.path)
+            val r = android.media.MediaMetadataRetriever()
+            try { r.setDataSource(v.path)
                 val h = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
                 quality = when { h >= 2000 -> "4K"; h >= 1000 -> "1080p"; h >= 700 -> "720p"; h >= 460 -> "480p"; h > 0 -> h.toString() + "p"; else -> "" }
-                r.release() } catch (_: Exception) {}
+            } catch (_: Exception) {} finally { try { r.release() } catch (_: Exception) {} }
+            if (qualityCache.size > 500) qualityCache.clear()
             qualityCache[v.path] = quality
-            runOnUiThread { q.text = quality; q.visibility = if (quality.isEmpty()) View.GONE else View.VISIBLE }
+            runOnUiThread { if (q.tag == v.path) { q.text = quality; q.visibility = if (quality.isEmpty()) View.GONE else View.VISIBLE } }
         }
     }
     private fun longPressVideo(v: Video) {
@@ -587,10 +669,36 @@ class MainActivity : AppCompatActivity() {
                     val input = android.widget.EditText(this).apply { setText(v.name); setSelection(v.name.lastIndexOf('.').coerceAtLeast(0)) }
                     com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle("Rename").setView(input)
                         .setPositiveButton("Rename") { _, _ ->
-                            val newName = input.text.toString().trim()
-                            if (newName.isNotEmpty()) pool.execute {
-                                val old = java.io.File(v.path); val dest = java.io.File(old.parentFile, newName)
-                                if (old.renameTo(dest)) runOnUiThread { load() }
+                            var newName = input.text.toString().trim()
+                            val ext = v.name.substringAfterLast('.', "")
+                            if (ext.isNotEmpty() && !newName.contains('.')) newName += "." + ext
+                            when {
+                                newName.isEmpty() || newName == "." || newName == ".." ||
+                                    newName.contains('/') || newName.contains('\\') ->
+                                    Toast.makeText(this, "Nama tidak valid", Toast.LENGTH_SHORT).show()
+                                newName == v.name -> {}
+                                else -> pool.execute {
+                                    val old = java.io.File(v.path); val dest = java.io.File(old.parentFile, newName)
+                                    val ok = !dest.exists() && old.renameTo(dest)
+                                    if (ok) {
+                                        // Samakan MediaStore agar daftar/query berikutnya konsisten.
+                                        try {
+                                            val values = android.content.ContentValues().apply {
+                                                put(MediaStore.Video.Media.DATA, dest.absolutePath)
+                                                put(MediaStore.Video.Media.DISPLAY_NAME, newName)
+                                            }
+                                            if (v.id > 0) contentResolver.update(
+                                                android.content.ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, v.id), values, null, null)
+                                            else contentResolver.update(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values,
+                                                MediaStore.Video.Media.DATA + "=?", arrayOf(v.path))
+                                        } catch (_: Exception) {}
+                                        android.media.MediaScannerConnection.scanFile(this, arrayOf(dest.absolutePath), null, null)
+                                    }
+                                    runOnUiThread {
+                                        Toast.makeText(this, if (ok) "Renamed" else "Rename failed", Toast.LENGTH_SHORT).show()
+                                        if (ok) load()
+                                    }
+                                }
                             }
                         }.setNegativeButton("Cancel", null).show()
                 }

@@ -73,7 +73,12 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         super.onCreate(s)
         prefs = Prefs(this); b = ActivityPlayerBinding.inflate(layoutInflater); setContentView(b.root); androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false); applyCutoutMode(resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        paths = intent.getStringArrayListExtra("paths") ?: listOfNotNull(intent.data?.let { if (it.scheme == "content") it.toString() else it.path })
+        // Daftar besar dikirim lewat file internal (lihat MainActivity.play), bukan extra intent.
+        paths = intent.getStringExtra("playlistFile")?.let { f ->
+            try { File(f).readText().split("\u0000").filter { it.isNotEmpty() } } catch (_: Exception) { null }
+        }?.takeIf { it.isNotEmpty() }
+            ?: intent.getStringArrayListExtra("paths")
+            ?: listOfNotNull(intent.data?.let { if (it.scheme == "content") it.toString() else it.path })
         index = intent.getIntExtra("index", 0).coerceIn(0, (paths.size - 1).coerceAtLeast(0))
         val sameFolder = paths.getOrNull(index)?.substringBeforeLast('/')
         if (sameFolder != null) { val cur = paths[index]; paths = paths.filter { it.substringBeforeLast('/') == sameFolder }; index = paths.indexOf(cur).coerceAtLeast(0) }
@@ -426,8 +431,17 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         if (curPath.startsWith("content://")) { toast("Rename tidak tersedia untuk video dari aplikasi lain"); return }
         val file = File(curPath); val input = EditText(this).apply { setText(file.nameWithoutExtension) }
         MaterialAlertDialogBuilder(this).setTitle("Rename").setView(input).setPositiveButton("OK") { _, _ ->
-            val dest = File(file.parent, input.text.toString() + "." + file.extension)
-            if (file.renameTo(dest)) { paths = paths.toMutableList().also { it[index] = dest.absolutePath }; b.title.text = dest.name; toast("Renamed") } else toast("Rename failed")
+            val base = input.text.toString().trim()
+            if (base.isEmpty() || base == "." || base == ".." || base.contains('/') || base.contains('\\')) { toast("Nama tidak valid"); return@setPositiveButton }
+            val dest = File(file.parent, if (file.extension.isEmpty()) base else base + "." + file.extension)
+            if (dest.absolutePath == file.absolutePath) return@setPositiveButton
+            if (!dest.exists() && file.renameTo(dest)) {
+                paths = paths.toMutableList().also { it[index] = dest.absolutePath }
+                if (loadedPath == curPath) loadedPath = dest.absolutePath
+                if (externalSubFor == curPath) externalSubFor = dest.absolutePath
+                b.title.text = dest.name; toast("Renamed")
+                android.media.MediaScannerConnection.scanFile(this, arrayOf(dest.absolutePath), null, null)
+            } else toast("Rename failed")
         }.setNegativeButton("Cancel", null).show().also { it.setOnDismissListener { window.decorView.post { applyImmersive() } } }
     }
     private fun slideshowDialog() {
