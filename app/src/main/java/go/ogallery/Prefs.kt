@@ -34,3 +34,4 @@ class Prefs(c: Context) {
     var cache: String get() = p.getString("cache", "") ?: ""; set(v) = p.edit().putString("cache", v).apply()
     var defaultDecoder: String get() = p.getString("defaultDecoder", "hw") ?: "hw"; set(v) = p.edit().putString("defaultDecoder", v).apply()
 }
+
