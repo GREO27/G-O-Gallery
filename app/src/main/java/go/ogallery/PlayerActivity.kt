@@ -39,12 +39,18 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     private var externalSub: String? = null; private var externalSubFor: String? = null; private var externalSubActive = false
     private var currentSubCodec = ""; private var savedPortraitTopInset = 0
     private var loadedPath: String? = null; private var savedPos = 0.0; private var savedPaused = false
-    private var pendingRedraw = false
+    // Pembeda rotasi vs picker/background: rotasi ditangani configChanges tanpa
+    // onPause, picker/background selalu onPause dulu. Surface yang hilang saat
+    // resumed (rotasi) cukup attach ulang; yang hilang saat tidak resumed
+    // (picker/background) membuat vo nyangkut di surface mati -> harus reload.
+    private var activityResumed = false; private var surfaceLostWhileResumed = false
     private var seeking = false
-    // Restore posisi setelah loadfile (ganti decoder / recreate): diterapkan saat
-    // event FILE_LOADED, bukan tebakan waktu. pendingRestoreFor = path tujuannya.
+    // Restore posisi setelah loadfile (ganti decoder / recreate / reload surface):
+    // diterapkan saat event FILE_LOADED, bukan tebakan waktu.
+    // pendingRestoreFor = path tujuannya.
     private var pendingRestorePos: Double? = null; private var pendingRestorePaused = false
     private var pendingRestoreFor: String? = null; private var pendingRestoreToast: String? = null
+    private var pendingRestoreExact = false
     private var contentFd: android.os.ParcelFileDescriptor? = null
     private val hideToastRunnable = Runnable { b.seekToast.animate().cancel(); b.seekToast.animate().alpha(0f).setDuration(100L).withEndAction { b.seekToast.visibility = View.GONE }.start() }
     private var fontPath: String? = null
@@ -108,24 +114,24 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             override fun surfaceCreated(h: SurfaceHolder) {
                 mpv?.attachSurface(h.surface)
                 if (loadedPath != null && loadedPath == paths.getOrNull(index)) {
-                    // File yang sama masih ter-load di mpv: jangan loadfile ulang (restart+autoplay).
-                    val eof = mpv?.getPropertyBoolean("eof-reached") ?: false
-                    val paused = savedPaused || eof
-                    mpv?.setPropertyBoolean("pause", paused)
-                    b.btnPlay.setImageResource(if (paused) R.drawable.ic_play else R.drawable.ic_pause)
-                    // Surface lama (picker/background) sudah hancur: vo gpu masih
-                    // terikat konteks lama sehingga frame tidak pernah tampil
-                    // (hitam, audio/subtitle jalan). Paksa redraw di surfaceChanged
-                    // setelah ukuran baru terpasang; fallback kalau tidak dipanggil.
-                    pendingRedraw = true
-                    handler.postDelayed({ if (pendingRedraw) { pendingRedraw = false; forceRedraw() } }, 300)
+                    if (surfaceLostWhileResumed) {
+                        // Rotasi/layout saat foreground: vo masih hidup, cukup
+                        // attach ulang + pulihkan pause, tanpa reload/kedip.
+                        val eof = mpv?.getPropertyBoolean("eof-reached") ?: false
+                        val paused = savedPaused || eof
+                        mpv?.setPropertyBoolean("pause", paused)
+                        b.btnPlay.setImageResource(if (paused) R.drawable.ic_play else R.drawable.ic_pause)
+                    } else {
+                        // Balik dari picker/background: vo terikat surface lama
+                        // yang mati dan reinit vo tidak cukup (terbukti blank di
+                        // device) -> reload file + restore posisi/pause.
+                        reloadCurrent()
+                    }
                 } else loadCurrent()
             }
-            override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, ht: Int) {
-                mpv?.setPropertyString("android-surface-size", "${w}x$ht")
-                if (pendingRedraw) { pendingRedraw = false; forceRedraw() }
-            }
+            override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, ht: Int) { mpv?.setPropertyString("android-surface-size", "${w}x$ht") }
             override fun surfaceDestroyed(h: SurfaceHolder) {
+                surfaceLostWhileResumed = activityResumed
                 if (loadedPath != null) {
                     savedPos = mpv?.getPropertyDouble("time-pos") ?: savedPos
                     savedPaused = mpv?.getPropertyBoolean("pause") ?: savedPaused
@@ -134,18 +140,31 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             }
         })
     }
-    // Paksa mpv menggambar ulang ke surface yang baru di-attach tanpa mengubah
-    // posisi/pause: reinit vo (null -> gpu) karena konteks EGL surface lama mati,
-    // lalu seek relatif 0 exact agar frame saat ini di-present (penting saat pause).
-    // Seek exact 0 tidak menggeser posisi; saat EOF dilewati agar tidak memicu
-    // eof/next, reinit vo saja yang menggambar frame terakhir.
-    private fun forceRedraw() {
-        val m = mpv ?: return
-        if (loadedPath == null || loadedPath != paths.getOrNull(index)) return
-        m.setPropertyString("vo", "null")
-        m.setPropertyString("vo", "gpu")
-        val eof = m.getPropertyBoolean("eof-reached") ?: false
-        if (!eof && pendingRestorePos == null) m.command(arrayOf("seek", "0", "relative+exact"))
+    // Reload file yang sama setelah surface hancur di picker/background, lalu
+    // restore posisi/pause saat FILE_LOADED (mekanisme pendingRestore batch 3).
+    // Posisi diambil live dari mpv: saat background play audio terus jalan,
+    // savedPos dari surfaceDestroyed sudah basi. Subtitle eksternal aktif
+    // di-re-add oleh loadCurrent; fd content:// dibuka ulang oleh loadTarget.
+    private fun reloadCurrent() {
+        val path = paths.getOrNull(index) ?: return
+        val eof = mpv?.getPropertyBoolean("eof-reached") ?: false
+        var pos = mpv?.getPropertyDouble("time-pos") ?: savedPos
+        val paused = (mpv?.getPropertyBoolean("pause") ?: savedPaused) || eof
+        if (eof) {
+            // Jangan seek persis ke akhir: eof-reached bisa memicu next/repeat.
+            // Mundur sedikit, tetap pause di frame dekat akhir.
+            val dur = mpv?.getPropertyDouble("duration") ?: 0.0
+            pos = if (dur > 0.5) minOf(pos, dur - 0.5) else (pos - 0.5).coerceAtLeast(0.0)
+        }
+        pendingRestorePos = pos.coerceAtLeast(0.0); pendingRestorePaused = paused
+        pendingRestoreFor = path; pendingRestoreToast = null; pendingRestoreExact = true
+        // Tahan pause selama reload agar tidak ada audio/frame dari awal file;
+        // applyPendingRestore mengembalikan state pause aslinya.
+        mpv?.setPropertyBoolean("pause", true)
+        loadCurrent(keepState = true)
+        // Fallback kalau event FILE_LOADED tidak datang (file gagal load dsb);
+        // pending sudah dibersihkan loadCurrent bila user pindah video.
+        handler.postDelayed({ applyPendingRestore() }, 3000)
     }
     private fun hwdec() = when (decoderMode ?: prefs.defaultDecoder) { "hw" -> "mediacodec"; "sw" -> "no"; else -> "mediacodec-copy" }
     // content:// tidak punya path file: buka fd dan kasih mpv fd://N.
@@ -167,11 +186,14 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
                 ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "Video"
         } catch (_: Exception) { "Video" }
     }
-    private fun loadCurrent() { eofGuard = false; barsVisible = true; listOf(b.topBar, b.bottomBar).forEach { it.animate().cancel(); it.alpha = 1f; it.visibility = android.view.View.VISIBLE }; applyGradientVisibility();
+    // keepState = reload file yang sama (surface picker/background): bars tidak
+    // dimunculkan paksa dan playback ditahan pause sampai pendingRestore jalan.
+    private fun loadCurrent(keepState: Boolean = false) { eofGuard = false
+        if (!keepState) { barsVisible = true; listOf(b.topBar, b.bottomBar).forEach { it.animate().cancel(); it.alpha = 1f; it.visibility = android.view.View.VISIBLE }; applyGradientVisibility() }
         if (paths.isEmpty()) return
         val path = paths[index]; b.title.text = displayName(path)
         loadedPath = path; savedPos = 0.0; savedPaused = false
-        if (pendingRestoreFor != path) { pendingRestorePos = null; pendingRestoreFor = null; pendingRestoreToast = null }
+        if (pendingRestoreFor != path) { pendingRestorePos = null; pendingRestoreFor = null; pendingRestoreToast = null; pendingRestoreExact = false }
         // State subtitle per-video: codec lama tidak boleh bocor ke video berikutnya,
         // subtitle eksternal hanya untuk video saat ia dipilih.
         currentSubCodec = ""
@@ -186,7 +208,10 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             mpv?.setPropertyString("sid", if (subEnabled) lastSid.toString() else "no")
             applySubStyle()
         }
-        mpv?.setPropertyBoolean("pause", false); b.btnPlay.setImageResource(R.drawable.ic_pause)
+        if (keepState) {
+            mpv?.setPropertyBoolean("pause", true)
+            b.btnPlay.setImageResource(if (pendingRestorePaused) R.drawable.ic_play else R.drawable.ic_pause)
+        } else { mpv?.setPropertyBoolean("pause", false); b.btnPlay.setImageResource(R.drawable.ic_pause) }
         applyRepeat()
     }
     private fun togglePlay() {
@@ -555,7 +580,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
         out.putDouble("pos", mpv?.getPropertyDouble("time-pos") ?: savedPos)
         out.putBoolean("paused", mpv?.getPropertyBoolean("pause") ?: savedPaused)
     }
-    override fun onResume() { super.onResume(); handler.removeCallbacks(progress); handler.post(progress); applyBars(resources.configuration); applyCutoutMode(resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE); applyImmersive() }
+    override fun onResume() { super.onResume(); activityResumed = true; handler.removeCallbacks(progress); handler.post(progress); applyBars(resources.configuration); applyCutoutMode(resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE); applyImmersive() }
     override fun onStop() { super.onStop(); if (prefs.backgroundPlay && mpv?.getPropertyBoolean("pause") == false) showMediaNotification() }
     private fun showMediaNotification() {
         val nm = getSystemService(android.app.NotificationManager::class.java)
@@ -566,7 +591,7 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
             .build()
         try { nm.notify(42,n) } catch (_: Exception) {}
     }
-    override fun onPause() { super.onPause(); handler.removeCallbacks(progress); if (!prefs.backgroundPlay) { mpv?.setPropertyBoolean("pause", true); b.btnPlay.setImageResource(R.drawable.ic_play) } }
+    override fun onPause() { super.onPause(); activityResumed = false; handler.removeCallbacks(progress); if (!prefs.backgroundPlay) { mpv?.setPropertyBoolean("pause", true); b.btnPlay.setImageResource(R.drawable.ic_play) } }
     override fun onDestroy() { handler.removeCallbacksAndMessages(null); getSystemService(android.app.NotificationManager::class.java).cancel(42); mpv?.removeObserver(this); mpv?.detachSurface(); mpv?.destroy(); mpv=null; contentFd?.let { try { it.close() } catch (_: Exception) {} }; contentFd = null; super.onDestroy() }
     override fun eventProperty(name: String) {}
     override fun eventProperty(name: String, value: Long) {}
@@ -594,8 +619,14 @@ class PlayerActivity : AppCompatActivity(), MPVLib.EventObserver {
     }
     private fun applyPendingRestore() {
         val pos = pendingRestorePos ?: return
-        pendingRestorePos = null; pendingRestoreFor = null
-        if (pos > 0) mpv?.setPropertyDouble("time-pos", pos)
+        val exact = pendingRestoreExact
+        pendingRestorePos = null; pendingRestoreFor = null; pendingRestoreExact = false
+        // Reload surface: seek exact agar posisi sedekat mungkin (hr-seek=no
+        // membuat time-pos biasa melompat ke keyframe terdekat).
+        if (pos > 0) {
+            if (exact) mpv?.command(arrayOf("seek", pos.toString(), "absolute+exact"))
+            else mpv?.setPropertyDouble("time-pos", pos)
+        }
         mpv?.setPropertyBoolean("pause", pendingRestorePaused)
         b.btnPlay.setImageResource(if (pendingRestorePaused) R.drawable.ic_play else R.drawable.ic_pause)
         pendingRestoreToast?.let { toast("$it (aktif: ${mpv?.getPropertyString("hwdec-current") ?: hwdec()})") }
